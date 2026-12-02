@@ -1,0 +1,388 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  playSleighBellsIntro,
+  playSparkleChime,
+  playVoiceOrTts,
+  setAudioMuted,
+  startBackgroundMusic,
+  stopBackgroundMusic,
+  stopVoiceReading,
+} from "@/lib/audio-engine";
+import { resolveQualityTier, stepDownTier, type QualityTier } from "@/lib/quality";
+import type { CardRecord, MediaAssetItem, PlanConfig } from "@/lib/types";
+import type { SantaPose } from "../three/SantaCharacter";
+import FallbackParallaxScene from "../three/FallbackParallaxScene";
+import EventRsvpDrawer from "./EventRsvpDrawer";
+import MagicalScrollOverlay from "./MagicalScrollOverlay";
+import SurpriseUnlockModal from "./SurpriseUnlockModal";
+
+const RecipientStage3D = dynamic(() => import("../three/RecipientStage3D"), {
+  ssr: false,
+  loading: () => <div className="h-full w-full bg-[#060b18]" />,
+});
+
+export default function RecipientExperience({
+  card,
+  plan,
+  requiresPassword,
+}: {
+  card: CardRecord;
+  plan: PlanConfig;
+  requiresPassword: boolean;
+}) {
+  const [lockedByPassword, setLockedByPassword] = useState(requiresPassword);
+  const [pwInput, setPwInput] = useState("");
+  const [pwError, setPwError] = useState("");
+  const [activeCard, setActiveCard] = useState(card);
+
+  const [tier, setTier] = useState<QualityTier>("medium");
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const [pose, setPose] = useState<SantaPose>("wave");
+  const [showScroll, setShowScroll] = useState(false);
+  const [treeLit, setTreeLit] = useState(true);
+  const [giftOpened, setGiftOpened] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  const [surpriseOpen, setSurpriseOpen] = useState(false);
+  const [rsvpOpen, setRsvpOpen] = useState(false);
+  const [photoLightbox, setPhotoLightbox] = useState<MediaAssetItem | null>(null);
+  const [shareUrl, setShareUrl] = useState("");
+  const shakeRef = useRef(0);
+
+  useEffect(() => {
+    setShareUrl(window.location.href);
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mq.matches);
+    const { tier: resolved, info } = resolveQualityTier(plan.lite3DOnly);
+    setTier(resolved);
+
+    // Log privacy-safe analytics view
+    fetch("/api/analytics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cardId: card.id,
+        slug: card.slug,
+        eventType: "view",
+        qualityTier: resolved,
+        inAppBrowser: info.inAppBrowser,
+      }),
+    }).catch(() => {});
+
+    return () => {
+      stopBackgroundMusic();
+      stopVoiceReading();
+    };
+  }, [card.id, card.slug, plan.lite3DOnly]);
+
+  const beginExperience = () => {
+    setStarted(true);
+    setPose("wave");
+    playSleighBellsIntro();
+    if (plan.allowsVoiceAndMusic) {
+      startBackgroundMusic(activeCard.content.musicTrack);
+    }
+  };
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroDone(true);
+    setPose("reading_scroll");
+    setShowScroll(true);
+    const text = activeCard.content.voiceCaptions || activeCard.content.messagePlain;
+    if (plan.allowsVoiceAndMusic || activeCard.content.voiceUrl) {
+      playVoiceOrTts({
+        voiceUrl: activeCard.content.voiceUrl,
+        textForTts: text,
+        onDone: () => setPose("idle"),
+      });
+    }
+  }, [activeCard.content, plan.allowsVoiceAndMusic]);
+
+  const replayVoice = () => {
+    setPose("reading_scroll");
+    const text = activeCard.content.voiceCaptions || activeCard.content.messagePlain;
+    playVoiceOrTts({
+      voiceUrl: activeCard.content.voiceUrl,
+      textForTts: text,
+      onDone: () => setPose("idle"),
+    });
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setAudioMuted(next);
+    if (!next && plan.allowsVoiceAndMusic) {
+      startBackgroundMusic(activeCard.content.musicTrack);
+    }
+  };
+
+  const shakeGlobe = () => {
+    shakeRef.current = 1.6;
+    playSparkleChime();
+    setPose("laugh");
+    setTimeout(() => setPose("idle"), 2000);
+  };
+
+  const verifyPw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError("");
+    const res = await fetch(`/api/cards/${card.slug}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: pwInput }),
+    });
+    if (!res.ok) {
+      setPwError("Incorrect passcode. Try again.");
+      return;
+    }
+    const json = (await res.json()) as { card: CardRecord };
+    setActiveCard(json.card);
+    setLockedByPassword(false);
+  };
+
+  if (lockedByPassword) {
+    return (
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#07060d] p-4 text-white">
+        <form
+          onSubmit={verifyPw}
+          className="w-full max-w-sm rounded-3xl border border-amber-300/30 bg-[#0e0c18] p-6 text-center shadow-2xl"
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-300">Private SantaLive Card</p>
+          <h1 className="mt-2 font-serif text-2xl font-bold">Enter Passcode to Unlock</h1>
+          <input
+            type="password"
+            required
+            value={pwInput}
+            onChange={(e) => setPwInput(e.target.value)}
+            placeholder="Passcode"
+            className="mt-4 w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-center text-sm text-white focus:border-amber-300 focus:outline-none"
+          />
+          {pwError && <p className="mt-2 text-xs text-rose-400">{pwError}</p>}
+          <button
+            type="submit"
+            className="mt-4 min-h-11 w-full rounded-full bg-amber-300 text-sm font-bold text-slate-950 hover:bg-amber-200"
+          >
+            Unlock 3D Card →
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  const brandName =
+    plan.allowsCustomBranding && activeCard.content.customBrandName
+      ? activeCard.content.customBrandName
+      : "SantaLive";
+
+  return (
+    <main className="relative h-[100dvh] w-full overflow-hidden bg-[#060b18] text-white">
+      {/* 3D Scene or 2D Parallax Fallback */}
+      {tier === "fallback2d" ? (
+        <FallbackParallaxScene
+          theme={activeCard.theme}
+          treeLit={treeLit}
+          giftOpened={giftOpened}
+          media={activeCard.content.media}
+          onToggleTree={() => {
+            setTreeLit((v) => !v);
+            playSparkleChime();
+          }}
+          onOpenGift={() => {
+            setGiftOpened(true);
+            setSurpriseOpen(true);
+          }}
+          onTapSanta={shakeGlobe}
+          onSelectPhoto={setPhotoLightbox}
+        />
+      ) : (
+        <RecipientStage3D
+          theme={activeCard.theme}
+          tier={tier}
+          pose={pose}
+          treeLit={treeLit}
+          giftOpened={giftOpened}
+          media={activeCard.content.media}
+          introActive={started && !introDone}
+          reducedMotion={reducedMotion}
+          shakeRef={shakeRef}
+          onIntroComplete={handleIntroComplete}
+          onToggleTree={() => {
+            setTreeLit((v) => !v);
+            playSparkleChime();
+          }}
+          onOpenGift={() => {
+            setGiftOpened(true);
+            setSurpriseOpen(true);
+            playSparkleChime();
+          }}
+          onTapSanta={() => {
+            setPose("laugh");
+            playSparkleChime();
+            setTimeout(() => setPose("idle"), 2000);
+          }}
+          onSelectPhoto={setPhotoLightbox}
+          onDeclineTier={() => setTier((t) => stepDownTier(t))}
+          onFallback2D={() => setTier("fallback2d")}
+        />
+      )}
+
+      {/* Top Controls (Mute, Brand Watermark, Create Link) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="pointer-events-auto flex items-center gap-2">
+          {plan.watermark ? (
+            <Link
+              href="/create"
+              className="rounded-full border border-amber-300/35 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-amber-200 backdrop-blur-md"
+            >
+              ✦ Made with SantaLive
+            </Link>
+          ) : (
+            <span className="rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
+              ✦ {brandName}
+            </span>
+          )}
+        </div>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? "Unmute sound" : "Mute sound"}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 px-3 text-xs backdrop-blur-md hover:bg-white/15"
+          >
+            {muted ? "🔇 Muted" : "🔊 Sound"}
+          </button>
+        </div>
+      </div>
+
+      {/* WhatsApp / Instagram In-App Browser One-Tap Audio & Intro Gate */}
+      {!started && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-amber-300/35 bg-[#0e0b16]/92 p-7 text-center shadow-2xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-amber-300">
+              For {activeCard.content.recipientName}
+            </p>
+            <h1 className="mt-2 font-serif text-3xl font-bold text-white">{activeCard.content.title}</h1>
+            <p className="mt-2 text-xs text-white/70">
+              From <strong className="text-amber-200">{activeCard.content.senderName}</strong>
+            </p>
+            <button
+              type="button"
+              onClick={beginExperience}
+              className="mt-6 min-h-12 w-full rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-[0_0_40px_rgba(251,191,36,0.5)] transition hover:scale-[1.02] active:scale-95"
+            >
+              Tap to Unwrap &amp; Play Sound ✦
+            </button>
+            <p className="mt-3 text-[11px] text-white/50">Works inside WhatsApp &amp; Instagram browsers</p>
+          </div>
+        </div>
+      )}
+
+      {/* Magical Scroll Reveal Overlay */}
+      {started && showScroll && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-20 px-3 sm:top-20">
+          <MagicalScrollOverlay
+            content={activeCard.content}
+            onReplayVoice={replayVoice}
+            onContinue={() => {
+              setShowScroll(false);
+              setRsvpOpen(true);
+            }}
+          />
+        </div>
+      )}
+
+      {/* Interactive Bottom Action Bar (Large 44px+ Mobile Tap Targets) */}
+      {started && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-center gap-2 p-3 pb-[max(0.9rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => setShowScroll((s) => !s)}
+            className="pointer-events-auto min-h-11 rounded-full border border-amber-300/40 bg-black/60 px-4 text-xs font-medium text-amber-100 backdrop-blur-md hover:bg-amber-300/20"
+          >
+            📜 {showScroll ? "Hide Scroll" : "Read Scroll"}
+          </button>
+          <button
+            type="button"
+            onClick={shakeGlobe}
+            className="pointer-events-auto min-h-11 rounded-full border border-white/20 bg-black/60 px-4 text-xs font-medium text-white backdrop-blur-md hover:bg-white/15"
+          >
+            ❄️ Shake Snow
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTreeLit((v) => !v);
+              playSparkleChime();
+            }}
+            className="pointer-events-auto min-h-11 rounded-full border border-white/20 bg-black/60 px-4 text-xs font-medium text-white backdrop-blur-md hover:bg-white/15"
+          >
+            🎄 {treeLit ? "Tree Glow" : "Light Tree"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setGiftOpened(true);
+              setSurpriseOpen(true);
+            }}
+            className="pointer-events-auto min-h-11 rounded-full border border-amber-300/50 bg-amber-400/20 px-4 text-xs font-semibold text-amber-100 backdrop-blur-md hover:bg-amber-400/30"
+          >
+            🎁 Gift Box
+          </button>
+          <button
+            type="button"
+            onClick={() => setRsvpOpen(true)}
+            className="pointer-events-auto min-h-11 rounded-full bg-amber-300 px-5 text-xs font-bold text-slate-950 shadow-lg hover:bg-amber-200"
+          >
+            Details &amp; RSVP →
+          </button>
+        </div>
+      )}
+
+      {surpriseOpen && (
+        <SurpriseUnlockModal
+          content={activeCard.content}
+          onClose={() => setSurpriseOpen(false)}
+          onUnlocked={() => playSparkleChime()}
+        />
+      )}
+
+      {rsvpOpen && (
+        <EventRsvpDrawer
+          slug={activeCard.slug}
+          content={activeCard.content}
+          shareUrl={shareUrl}
+          onClose={() => setRsvpOpen(false)}
+        />
+      )}
+
+      {photoLightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setPhotoLightbox(null)}
+        >
+          <div className="max-w-sm rounded-3xl border border-amber-300/30 bg-[#0b0a14] p-4 text-center" onClick={(e) => e.stopPropagation()}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photoLightbox.url} alt={photoLightbox.caption || "Ornament memory"} className="max-h-[65dvh] w-full rounded-2xl object-contain" />
+            {photoLightbox.caption && <p className="mt-2 font-serif text-base text-amber-100">{photoLightbox.caption}</p>}
+            <button
+              type="button"
+              onClick={() => setPhotoLightbox(null)}
+              className="mt-3 min-h-10 rounded-full bg-amber-300 px-5 text-xs font-bold text-slate-950"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

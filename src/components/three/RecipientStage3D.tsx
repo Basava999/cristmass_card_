@@ -1,0 +1,259 @@
+"use client";
+
+import { PerformanceMonitor } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import gsap from "gsap";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as THREE from "three";
+import type { QualityTier } from "@/lib/quality";
+import type { MediaAssetItem, ThemeId } from "@/lib/types";
+import InteractiveGiftBox3D from "./InteractiveGiftBox3D";
+import PhotoOrnaments3D from "./PhotoOrnaments3D";
+import SantaCharacter, { type SantaPose } from "./SantaCharacter";
+import SnowyVillageTheme from "./themes/SnowyVillageTheme";
+
+class WebGLErrorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function SnowfallParticles({
+  count,
+  shakeRef,
+  reducedMotion,
+}: {
+  count: number;
+  shakeRef: React.MutableRefObject<number>;
+  reducedMotion: boolean;
+}) {
+  const ref = useRef<THREE.Points>(null);
+  const { geom, speeds } = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const sp = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 24;
+      pos[i * 3 + 1] = Math.random() * 14;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 20;
+      sp[i] = 0.6 + Math.random() * 1.1;
+    }
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    return { geom: g, speeds: sp };
+  }, [count]);
+
+  useEffect(() => () => geom.dispose(), [geom]);
+
+  useFrame((state, dt) => {
+    if (reducedMotion || !ref.current) return;
+    if (shakeRef.current > 0) shakeRef.current = Math.max(0, shakeRef.current - dt * 0.9);
+    const pos = ref.current.geometry.attributes.position as THREE.BufferAttribute;
+    const swirl = 1 + shakeRef.current * 4.5;
+    const t = state.clock.elapsedTime;
+    for (let i = 0; i < count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i) - dt * speeds[i] * 1.3 * swirl;
+      x += Math.sin(t * 0.8 + i) * dt * 0.25 * swirl;
+      if (y < 0) y = 14;
+      pos.setXYZ(i, x, y, pos.getZ(i));
+    }
+    pos.needsUpdate = true;
+  });
+
+  if (count <= 0) return null;
+  return (
+    <points ref={ref} geometry={geom}>
+      <pointsMaterial color="#ffffff" size={0.09} transparent opacity={0.82} depthWrite={false} />
+    </points>
+  );
+}
+
+function CameraDirector({
+  introActive,
+  reducedMotion,
+  parallaxRef,
+  onIntroProgress,
+  onIntroComplete,
+}: {
+  introActive: boolean;
+  reducedMotion: boolean;
+  parallaxRef: React.MutableRefObject<{ x: number; y: number }>;
+  onIntroProgress: (p: number) => void;
+  onIntroComplete: () => void;
+}) {
+  const { camera } = useThree();
+  const basePos = useRef({ x: 0, y: 2.1, z: 6.4 });
+  const lookAtTarget = useRef(new THREE.Vector3(0, 1.35, 0.5));
+  const doneRef = useRef(false);
+
+  useEffect(() => {
+    if (!introActive || reducedMotion) {
+      basePos.current = { x: 0, y: 2.05, z: 5.85 };
+      onIntroProgress(1);
+      if (!doneRef.current) {
+        doneRef.current = true;
+        onIntroComplete();
+      }
+      return;
+    }
+
+    doneRef.current = false;
+    basePos.current = { x: -3.2, y: 7.4, z: 13.5 };
+    const prog = { v: 0 };
+    const tl = gsap.timeline({
+      onComplete: () => {
+        if (!doneRef.current) {
+          doneRef.current = true;
+          onIntroComplete();
+        }
+      },
+    });
+    // 5-second cinematic intro fly-in from moonlit sky down to Santa in the village
+    tl.to(basePos.current, { x: 0, y: 2.05, z: 5.85, duration: 4.8, ease: "power3.inOut" }, 0);
+    tl.to(prog, {
+      v: 1,
+      duration: 4.8,
+      ease: "power2.inOut",
+      onUpdate: () => onIntroProgress(prog.v),
+    }, 0);
+
+    return () => {
+      tl.kill();
+    };
+  }, [introActive, reducedMotion, onIntroComplete, onIntroProgress]);
+
+  useFrame(() => {
+    camera.position.set(
+      basePos.current.x + parallaxRef.current.x * 1.4,
+      Math.max(0.9, basePos.current.y + parallaxRef.current.y * 0.9),
+      basePos.current.z,
+    );
+    camera.lookAt(lookAtTarget.current);
+  });
+
+  return null;
+}
+
+export default function RecipientStage3D({
+  theme,
+  tier,
+  pose,
+  treeLit,
+  giftOpened,
+  media,
+  introActive,
+  reducedMotion,
+  shakeRef,
+  onIntroComplete,
+  onToggleTree,
+  onOpenGift,
+  onTapSanta,
+  onSelectPhoto,
+  onDeclineTier,
+  onFallback2D,
+  onCanvasReady,
+}: {
+  theme: ThemeId;
+  tier: Exclude<QualityTier, "fallback2d">;
+  pose: SantaPose;
+  treeLit: boolean;
+  giftOpened: boolean;
+  media: MediaAssetItem[];
+  introActive: boolean;
+  reducedMotion: boolean;
+  shakeRef: React.MutableRefObject<number>;
+  onIntroComplete: () => void;
+  onToggleTree: () => void;
+  onOpenGift: () => void;
+  onTapSanta: () => void;
+  onSelectPhoto: (m: MediaAssetItem) => void;
+  onDeclineTier: () => void;
+  onFallback2D: () => void;
+  onCanvasReady?: (canvas: HTMLCanvasElement) => void;
+}) {
+  const [introProgress, setIntroProgress] = useState(introActive ? 0 : 1);
+  void theme;
+  const parallaxRef = useRef({ x: 0, y: 0 });
+  const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
+
+  // Gyroscope parallax on mobile
+  useEffect(() => {
+    const onOrient = (e: DeviceOrientationEvent) => {
+      if (e.gamma == null || e.beta == null) return;
+      parallaxRef.current.x = Math.max(-1, Math.min(1, e.gamma / 32));
+      parallaxRef.current.y = Math.max(-0.6, Math.min(0.6, (e.beta - 45) / 45));
+    };
+    window.addEventListener("deviceorientation", onOrient);
+    return () => window.removeEventListener("deviceorientation", onOrient);
+  }, []);
+
+  const snowCount = tier === "high" ? 380 : tier === "medium" ? 190 : 75;
+  const dpr: [number, number] = tier === "high" ? [1, 2] : tier === "medium" ? [1, 1.4] : [0.85, 1];
+
+  return (
+    <div
+      className="relative h-full w-full touch-none"
+      onPointerDown={(e) => {
+        dragRef.current = { active: true, x: e.clientX, y: e.clientY };
+      }}
+      onPointerMove={(e) => {
+        if (!dragRef.current.active) return;
+        const dx = (e.clientX - dragRef.current.x) / Math.max(200, window.innerWidth);
+        const dy = (e.clientY - dragRef.current.y) / Math.max(200, window.innerHeight);
+        parallaxRef.current.x = Math.max(-1.2, Math.min(1.2, parallaxRef.current.x - dx * 2.2));
+        parallaxRef.current.y = Math.max(-0.65, Math.min(0.65, parallaxRef.current.y + dy * 1.6));
+        dragRef.current.x = e.clientX;
+        dragRef.current.y = e.clientY;
+      }}
+      onPointerUp={() => {
+        dragRef.current.active = false;
+      }}
+    >
+      <WebGLErrorBoundary onError={onFallback2D}>
+        <Canvas
+          dpr={dpr}
+          camera={{ position: [-3.2, 7.4, 13.5], fov: 46 }}
+          gl={{ antialias: tier !== "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
+          onCreated={({ gl }) => {
+            onCanvasReady?.(gl.domElement);
+            gl.domElement.addEventListener("webglcontextlost", (e) => {
+              e.preventDefault();
+              onFallback2D();
+            });
+          }}
+        >
+          <PerformanceMonitor ms={250} iterations={8} bounds={() => [28, 61]} flipflops={2} onDecline={onDeclineTier} />
+          <CameraDirector
+            introActive={introActive}
+            reducedMotion={reducedMotion}
+            parallaxRef={parallaxRef}
+            onIntroProgress={setIntroProgress}
+            onIntroComplete={onIntroComplete}
+          />
+
+          {/* Day 2-3 Hero Theme (Snowy Village); Days 4-7 add the other 4 themes cleanly here */}
+          <SnowyVillageTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          <SantaCharacter pose={pose} position={[0, 0, 1.35]} onTapSanta={onTapSanta} />
+          <PhotoOrnaments3D media={media} treePos={[-1.9, 0, -0.7]} onSelect={onSelectPhoto} />
+          <InteractiveGiftBox3D position={[1.45, 0.28, 1.15]} opened={giftOpened} onOpen={onOpenGift} />
+          <SnowfallParticles count={snowCount} shakeRef={shakeRef} reducedMotion={reducedMotion} />
+
+          {tier !== "low" && !reducedMotion && (
+            <EffectComposer multisampling={0}>
+              <Bloom intensity={0.48} luminanceThreshold={0.78} mipmapBlur />
+              <Vignette eskil={false} offset={0.18} darkness={0.55} />
+            </EffectComposer>
+          )}
+        </Canvas>
+      </WebGLErrorBoundary>
+    </div>
+  );
+}

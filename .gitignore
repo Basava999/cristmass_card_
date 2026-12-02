@@ -34,8 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
-# local json store
+# local json store & uploads
 /.data/
+/public/uploads/
 
 # vercel
 .vercel

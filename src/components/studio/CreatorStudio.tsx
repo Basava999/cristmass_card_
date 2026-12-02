@@ -1,0 +1,577 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useMemo, useRef, useState } from "react";
+import { playSparkleChime, startBackgroundMusic, stopBackgroundMusic } from "@/lib/audio-engine";
+import { OCCASIONS, SCENE_THEMES } from "@/lib/themes";
+import type { CardContent, MediaAssetItem, MusicTrackId, OccasionId, PlanConfig, PlanId, SurpriseMode, ThemeId } from "@/lib/types";
+import LocationPicker from "./LocationPicker";
+import PublishCheckoutModal from "./PublishCheckoutModal";
+
+const RecipientStage3D = dynamic(() => import("../three/RecipientStage3D"), {
+  ssr: false,
+  loading: () => <div className="flex h-full w-full items-center justify-center bg-[#060b18] text-xs text-white/60">Loading 3D preview…</div>,
+});
+
+const MUSIC_OPTIONS: { id: MusicTrackId; label: string }[] = [
+  { id: "jingle-joy", label: "Jingle Joy Bells" },
+  { id: "wish-magic", label: "Merry Wish Chimes" },
+  { id: "silent-starlight", label: "Silent Starlight" },
+  { id: "fireside-cocoa", label: "Fireside Cocoa" },
+  { id: "golden-waltz", label: "Golden Luxe Waltz" },
+];
+
+export default function CreatorStudio({
+  plans,
+  initialPlan = "premium",
+  initialOccasion = "christmas_party",
+}: {
+  plans: Record<PlanId, PlanConfig>;
+  initialPlan?: PlanId;
+  initialOccasion?: OccasionId;
+}) {
+  const occMeta = OCCASIONS.find((o) => o.id === initialOccasion) || OCCASIONS[0];
+
+  const [content, setContent] = useState<CardContent>({
+    occasion: occMeta.id,
+    theme: occMeta.defaultTheme,
+    title: occMeta.defaultTitle,
+    messageHtml: "Wishing you a season filled with <b>joy, starlight &amp; warm cocoa</b>!",
+    messagePlain: "Wishing you a season filled with joy, starlight & warm cocoa!",
+    senderName: "Aarav & Diya",
+    recipientName: "Rhea & Family",
+    eventDateTime: "2026-12-24T20:00",
+    timezone: "Asia/Kolkata",
+    venueName: "Indiranagar Rooftop",
+    addressText: "100 Feet Road, Indiranagar, Bengaluru",
+    lat: 12.9716,
+    lng: 77.5946,
+    dressCode: "Festive Red & Gold",
+    rsvpEnabled: true,
+    musicTrack: "jingle-joy",
+    voiceCaptions: "",
+    media: [],
+    surpriseMode: "tap",
+    gift: {
+      enabled: false,
+      mode: "upi_gift",
+      upiId: "",
+      payeeName: "",
+      amountInr: 501,
+      voucherNote: "A warm holiday treat from Santa!",
+    },
+  });
+
+  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [password, setPassword] = useState("");
+  const [aiTone, setAiTone] = useState<"funny" | "emotional" | "formal" | "magical">("magical");
+  const [aiLang, setAiLang] = useState<"English" | "Hindi" | "Kannada" | "Tamil" | "Telugu">("English");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+
+  const [treeLit, setTreeLit] = useState(true);
+  const [giftOpened, setGiftOpened] = useState(false);
+  const shakeRef = useRef(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  const updatePlainAndHtml = (raw: string) => {
+    const plain = raw.replace(/<[^>]*>/g, "");
+    setContent((prev) => ({ ...prev, messageHtml: raw, messagePlain: plain }));
+  };
+
+  const applyRichWrap = (tag: "b" | "i" | "mark") => {
+    const snippet =
+      tag === "b" ? " <b>bold text</b>" : tag === "i" ? " <i>italic text</i>" : " <mark>highlighted</mark>";
+    updatePlainAndHtml(`${content.messageHtml}${snippet}`);
+  };
+
+  const generateAiMessage = async () => {
+    setAiLoading(true);
+    try {
+      const res = await fetch("/api/ai/write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          occasion: content.occasion,
+          tone: aiTone,
+          language: aiLang,
+          recipientName: content.recipientName,
+          senderName: content.senderName,
+        }),
+      });
+      const json = (await res.json()) as { message?: string };
+      if (json.message) updatePlainAndHtml(json.message);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const uploadFile = async (file: File, kind: "photo" | "video" | "voice" | "logo") => {
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("kind", kind);
+      const res = await fetch("/api/upload", { method: "POST", body: form });
+      if (!res.ok) return null;
+      return (await res.json()) as { id: string; url: string };
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 5 - content.media.length);
+    for (const f of files) {
+      const kind = f.type.startsWith("video/") ? "video" : "photo";
+      const uploaded = await uploadFile(f, kind);
+      if (uploaded) {
+        const item: MediaAssetItem = { id: uploaded.id, kind, url: uploaded.url, caption: f.name.slice(0, 32) };
+        setContent((prev) => ({ ...prev, media: [...prev.media, item].slice(0, 5) }));
+      }
+    }
+  };
+
+  const toggleVoiceRecord = async () => {
+    if (recording && recorderRef.current) {
+      recorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      chunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const file = new File([blob], "santa-voice.webm", { type: "audio/webm" });
+        const up = await uploadFile(file, "voice");
+        if (up) setContent((prev) => ({ ...prev, voiceUrl: up.url }));
+      };
+      recorderRef.current = rec;
+      rec.start();
+      setRecording(true);
+      setTimeout(() => {
+        if (rec.state === "recording") {
+          rec.stop();
+          setRecording(false);
+        }
+      }, 30_000);
+    } catch {
+      setRecording(false);
+    }
+  };
+
+  const previewUrl = useMemo(() => {
+    if (typeof window === "undefined") return "https://santalive.app/c/preview";
+    return `${window.location.origin}/c/snowy-party`;
+  }, []);
+
+  return (
+    <div className="flex min-h-[100dvh] flex-col bg-[#07060d] text-white lg:h-[100dvh] lg:overflow-hidden">
+      {/* Studio Header */}
+      <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#0b0a14] px-4 py-3">
+        <div className="flex items-center gap-3">
+          <Link href="/" className="font-serif text-xl font-bold text-white">
+            <span className="text-amber-300" aria-hidden>
+              ✦{" "}
+            </span>
+            SantaLive Studio
+          </Link>
+          <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] text-emerald-200 sm:inline-block">
+            Free Live Preview · No Login Needed
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-full border border-white/15 bg-black/40 p-0.5 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileTab("edit")}
+              className={`rounded-full px-3 py-1 text-xs font-medium ${mobileTab === "edit" ? "bg-amber-300 text-slate-950" : "text-white/75"}`}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileTab("preview")}
+              className={`rounded-full px-3 py-1 text-xs font-medium ${mobileTab === "preview" ? "bg-amber-300 text-slate-950" : "text-white/75"}`}
+            >
+              3D Preview
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPublishOpen(true)}
+            className="rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg hover:brightness-105"
+          >
+            Publish &amp; Share →
+          </button>
+        </div>
+      </header>
+
+      {/* Split Editor + Real-Time 3D Preview */}
+      <div className="grid flex-1 lg:grid-cols-12 lg:overflow-hidden">
+        {/* Left Editor Panel */}
+        <section className={`space-y-5 overflow-y-auto border-white/10 p-4 sm:p-6 lg:col-span-5 lg:border-r ${mobileTab === "preview" ? "hidden lg:block" : "block"}`}>
+          {/* 1. Occasion & Scene Theme */}
+          <div className="space-y-3">
+            <h2 className="font-serif text-xl font-bold text-white">1. Occasion &amp; 3D Scene Theme</h2>
+            <select
+              value={content.occasion}
+              onChange={(e) => {
+                const occ = e.target.value as OccasionId;
+                const found = OCCASIONS.find((o) => o.id === occ);
+                setContent((prev) => ({
+                  ...prev,
+                  occasion: occ,
+                  theme: found?.defaultTheme || prev.theme,
+                  title: found?.defaultTitle || prev.title,
+                }));
+              }}
+              className="w-full rounded-xl border border-white/15 bg-[#12101d] px-3.5 py-2.5 text-xs text-white"
+            >
+              {OCCASIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {(Object.keys(SCENE_THEMES) as ThemeId[]).map((tid) => {
+                const tm = SCENE_THEMES[tid];
+                const active = content.theme === tid;
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    onClick={() => setContent((prev) => ({ ...prev, theme: tid }))}
+                    className={`rounded-2xl border p-2.5 text-left transition ${
+                      active ? "border-amber-300 bg-amber-300/15" : "border-white/12 bg-white/5 hover:bg-white/10"
+                    }`}
+                  >
+                    <p className="text-xs font-semibold text-white">{tm.name}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[10px] text-white/60">{tm.subtitle}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Names, Title & Rich Text Message + AI Writer */}
+          <div className="space-y-3 border-t border-white/10 pt-4">
+            <h2 className="font-serif text-xl font-bold text-white">2. Personal Message &amp; AI Writer</h2>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input
+                type="text"
+                value={content.recipientName}
+                onChange={(e) => setContent((p) => ({ ...p, recipientName: e.target.value }))}
+                placeholder="Recipient name"
+                className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                value={content.senderName}
+                onChange={(e) => setContent((p) => ({ ...p, senderName: e.target.value }))}
+                placeholder="Your name (sender)"
+                className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <input
+              type="text"
+              value={content.title}
+              onChange={(e) => setContent((p) => ({ ...p, title: e.target.value }))}
+              placeholder="Card title"
+              className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2.5 text-xs font-semibold text-white"
+            />
+
+            {/* Rich text formatting toolbar */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => applyRichWrap("b")} className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold">
+                B
+              </button>
+              <button type="button" onClick={() => applyRichWrap("i")} className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] italic">
+                I
+              </button>
+              <button type="button" onClick={() => applyRichWrap("mark")} className="rounded-lg border border-amber-300/35 bg-amber-300/15 px-2.5 py-1 text-[11px] text-amber-200">
+                Highlight
+              </button>
+              <div className="ml-auto flex items-center gap-1.5">
+                <select
+                  value={aiTone}
+                  onChange={(e) => setAiTone(e.target.value as typeof aiTone)}
+                  className="rounded-lg border border-white/15 bg-[#12101d] px-2 py-1 text-[11px]"
+                >
+                  <option value="magical">Magical</option>
+                  <option value="funny">Funny</option>
+                  <option value="emotional">Emotional</option>
+                  <option value="formal">Formal</option>
+                </select>
+                <select
+                  value={aiLang}
+                  onChange={(e) => setAiLang(e.target.value as typeof aiLang)}
+                  className="rounded-lg border border-white/15 bg-[#12101d] px-2 py-1 text-[11px]"
+                >
+                  <option>English</option>
+                  <option>Hindi</option>
+                  <option>Kannada</option>
+                  <option>Tamil</option>
+                  <option>Telugu</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={generateAiMessage}
+                  disabled={aiLoading}
+                  className="rounded-full bg-amber-300 px-3 py-1 text-[11px] font-semibold text-slate-950"
+                >
+                  {aiLoading ? "…" : "✦ AI Write"}
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              rows={3}
+              value={content.messageHtml}
+              onChange={(e) => updatePlainAndHtml(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-black/40 p-3 text-xs leading-relaxed text-white"
+            />
+          </div>
+
+          {/* 3. Music, 30s Voice Note & Photo Ornaments */}
+          <div className="space-y-3 border-t border-white/10 pt-4">
+            <h2 className="font-serif text-xl font-bold text-white">3. Music, Santa Voice &amp; Ornaments</h2>
+            <div className="flex items-center gap-2">
+              <select
+                value={content.musicTrack}
+                onChange={(e) => setContent((p) => ({ ...p, musicTrack: e.target.value as MusicTrackId }))}
+                className="flex-1 rounded-xl border border-white/15 bg-[#12101d] px-3 py-2 text-xs text-white"
+              >
+                {MUSIC_OPTIONS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    ♪ {m.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  if (musicPlaying) {
+                    stopBackgroundMusic();
+                    setMusicPlaying(false);
+                  } else {
+                    startBackgroundMusic(content.musicTrack);
+                    setMusicPlaying(true);
+                  }
+                }}
+                className="rounded-xl border border-amber-300/40 bg-amber-300/15 px-3 py-2 text-xs text-amber-100"
+              >
+                {musicPlaying ? "Stop" : "Preview ♪"}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleVoiceRecord}
+                className={`rounded-full px-4 py-2 text-xs font-semibold ${
+                  recording ? "bg-rose-500 text-white" : "border border-white/20 bg-white/5 text-white hover:bg-white/10"
+                }`}
+              >
+                {recording ? "■ Stop Recording (Max 30s)" : "🎙 Record Voice Note (Santa Reads)"}
+              </button>
+              {content.voiceUrl && <span className="text-[11px] text-emerald-300">✓ Voice attached</span>}
+            </div>
+
+            <input
+              type="text"
+              value={content.voiceCaptions || ""}
+              onChange={(e) => setContent((p) => ({ ...p, voiceCaptions: e.target.value }))}
+              placeholder="Voice/TTS caption text (for accessibility & Santa lip-sync)"
+              className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+            />
+
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-white/60">
+                Upload Photos / Videos as 3D Tree Ornaments ({content.media.length}/5)
+              </label>
+              <input
+                type="file"
+                accept="image/*,video/mp4,video/webm"
+                multiple
+                onChange={handlePhotoUpload}
+                className="mt-1.5 block w-full text-xs text-white/75 file:mr-3 file:rounded-full file:border-0 file:bg-amber-300 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-950"
+              />
+              {uploading && <p className="mt-1 text-[11px] text-amber-200">Uploading asset…</p>}
+            </div>
+          </div>
+
+          {/* 4. Event Details, Location & Surprise Reveal */}
+          <div className="space-y-3 border-t border-white/10 pt-4">
+            <h2 className="font-serif text-xl font-bold text-white">4. Event, Map, Surprise &amp; Gift</h2>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input
+                type="datetime-local"
+                value={content.eventDateTime || ""}
+                onChange={(e) => setContent((p) => ({ ...p, eventDateTime: e.target.value }))}
+                className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                value={content.dressCode || ""}
+                onChange={(e) => setContent((p) => ({ ...p, dressCode: e.target.value }))}
+                placeholder="Dress code (e.g. Crimson & Gold)"
+                className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <LocationPicker
+              venueName={content.venueName || ""}
+              addressText={content.addressText || ""}
+              lat={content.lat}
+              lng={content.lng}
+              previewUrl={previewUrl}
+              onChange={(patch) => setContent((p) => ({ ...p, ...patch }))}
+            />
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <select
+                value={content.surpriseMode}
+                onChange={(e) => setContent((p) => ({ ...p, surpriseMode: e.target.value as SurpriseMode }))}
+                className="rounded-xl border border-white/15 bg-[#12101d] px-3 py-2 text-xs text-white"
+              >
+                <option value="tap">Surprise: Tap Gift Box</option>
+                <option value="shake">Surprise: Shake Snow-Globe</option>
+                <option value="scratch">Surprise: Scratch Gold Foil</option>
+                <option value="none">Surprise: None</option>
+              </select>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Optional passcode lock"
+                className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <label className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
+              <span>Enable Guest RSVP &amp; Reply Wishes</span>
+              <input
+                type="checkbox"
+                checked={content.rsvpEnabled}
+                onChange={(e) => setContent((p) => ({ ...p, rsvpEnabled: e.target.checked }))}
+                className="h-4 w-4 accent-amber-300"
+              />
+            </label>
+
+            <label className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
+              <span>Include Santa&apos;s Gift Box (UPI / Gift Link)</span>
+              <input
+                type="checkbox"
+                checked={content.gift.enabled}
+                onChange={(e) => setContent((p) => ({ ...p, gift: { ...p.gift, enabled: e.target.checked } }))}
+                className="h-4 w-4 accent-amber-300"
+              />
+            </label>
+
+            {content.gift.enabled && (
+              <div className="grid gap-2 rounded-xl border border-amber-300/25 bg-amber-300/5 p-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={content.gift.upiId || ""}
+                  onChange={(e) => setContent((p) => ({ ...p, gift: { ...p.gift, upiId: e.target.value } }))}
+                  placeholder="UPI ID (e.g. name@okaxis)"
+                  className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-2 text-xs"
+                />
+                <input
+                  type="number"
+                  value={content.gift.amountInr || 0}
+                  onChange={(e) => setContent((p) => ({ ...p, gift: { ...p.gift, amountInr: parseInt(e.target.value, 10) || 0 } }))}
+                  placeholder="Amount INR"
+                  className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={content.gift.voucherNote || ""}
+                  onChange={(e) => setContent((p) => ({ ...p, gift: { ...p.gift, voucherNote: e.target.value } }))}
+                  placeholder="Gift note revealed inside box"
+                  className="sm:col-span-2 rounded-lg border border-white/15 bg-black/40 px-2.5 py-2 text-xs"
+                />
+              </div>
+            )}
+
+            {/* Business Custom Brand field */}
+            <input
+              type="text"
+              value={content.customBrandName || ""}
+              onChange={(e) => setContent((p) => ({ ...p, customBrandName: e.target.value }))}
+              placeholder="Business Plan: Custom Brand / Shop Name (optional)"
+              className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+            />
+          </div>
+        </section>
+
+        {/* Right Live 3D Preview Panel */}
+        <section className={`relative min-h-[70dvh] bg-[#060b18] lg:col-span-7 lg:min-h-0 ${mobileTab === "edit" ? "hidden lg:block" : "block"}`}>
+          <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-amber-300/35 bg-black/60 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200 backdrop-blur-md">
+            Live 3D Preview · {SCENE_THEMES[content.theme].name}
+          </div>
+
+          <RecipientStage3D
+            theme={content.theme}
+            tier="medium"
+            pose="wave"
+            treeLit={treeLit}
+            giftOpened={giftOpened}
+            media={content.media}
+            introActive={false}
+            reducedMotion={false}
+            shakeRef={shakeRef}
+            onIntroComplete={() => {}}
+            onToggleTree={() => {
+              setTreeLit((v) => !v);
+              playSparkleChime();
+            }}
+            onOpenGift={() => {
+              setGiftOpened((v) => !v);
+              playSparkleChime();
+            }}
+            onTapSanta={() => playSparkleChime()}
+            onSelectPhoto={() => {}}
+            onDeclineTier={() => {}}
+            onFallback2D={() => {}}
+          />
+
+          {/* Live Overlay Card Snippet */}
+          <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 mx-auto max-w-md rounded-2xl border border-amber-300/30 bg-black/70 p-4 text-center backdrop-blur-xl">
+            <p className="text-[10px] uppercase tracking-[0.26em] text-amber-300">For {content.recipientName}</p>
+            <h3 className="mt-0.5 font-serif text-xl font-bold text-white">{content.title}</h3>
+            <div
+              className="mt-1 line-clamp-2 text-xs text-amber-50/90"
+              dangerouslySetInnerHTML={{ __html: content.messageHtml }}
+            />
+          </div>
+        </section>
+      </div>
+
+      {publishOpen && (
+        <PublishCheckoutModal
+          content={content}
+          initialPlan={initialPlan}
+          plans={plans}
+          password={password}
+          onClose={() => setPublishOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

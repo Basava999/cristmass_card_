@@ -7,7 +7,8 @@ import gsap from "gsap";
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import type { QualityTier } from "@/lib/quality";
-import type { MediaAssetItem, ThemeId } from "@/lib/types";
+import type { MediaAssetItem, OccasionId, ThemeId } from "@/lib/types";
+import FestivalAccent3D from "./FestivalAccent3D";
 import InteractiveGiftBox3D from "./InteractiveGiftBox3D";
 import PhotoOrnaments3D from "./PhotoOrnaments3D";
 import SantaCharacter, { type SantaPose } from "./SantaCharacter";
@@ -148,6 +149,7 @@ function CameraDirector({
 
 export default function RecipientStage3D({
   theme,
+  occasion,
   tier,
   pose,
   treeLit,
@@ -166,6 +168,7 @@ export default function RecipientStage3D({
   onCanvasReady,
 }: {
   theme: ThemeId;
+  occasion?: OccasionId;
   tier: Exclude<QualityTier, "fallback2d">;
   pose: SantaPose;
   treeLit: boolean;
@@ -254,6 +257,7 @@ export default function RecipientStage3D({
             <SnowyVillageTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
           )}
           <SantaCharacter pose={pose} position={[0, 0, 1.35]} onTapSanta={onTapSanta} />
+          <FestivalAccent3D occasion={occasion} />
           <PhotoOrnaments3D media={media} treePos={[-1.9, 0, -0.7]} onSelect={onSelectPhoto} />
           <InteractiveGiftBox3D position={[1.45, 0.28, 1.15]} opened={giftOpened} onOpen={onOpenGift} />
           <SnowfallParticles count={snowCount} shakeRef={shakeRef} reducedMotion={reducedMotion} />

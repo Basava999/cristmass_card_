@@ -206,6 +206,7 @@ export default function RecipientExperience({
       ) : (
         <RecipientStage3D
           theme={activeCard.theme}
+          occasion={activeCard.content.occasion}
           tier={tier}
           pose={pose}
           treeLit={treeLit}

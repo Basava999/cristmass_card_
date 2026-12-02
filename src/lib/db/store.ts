@@ -1,9 +1,19 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_PLANS } from "../plans";
 import { createSampleCards } from "../sample-cards";
+import {
+  getSupabaseAdmin,
+  syncAnalyticsToSupabase,
+  syncCardToSupabase,
+  syncCouponToSupabase,
+  syncOrderToSupabase,
+  syncReplyToSupabase,
+  syncReportToSupabase,
+  syncRsvpToSupabase,
+  syncUserToSupabase,
+} from "./supabase-sync";
 import type {
   AbuseReportRecord,
   AnalyticsEventRecord,
@@ -122,12 +132,7 @@ function writeLocalDb(db: LocalDbShape) {
   fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf8");
 }
 
-export function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false } });
-}
+export { getSupabaseAdmin };
 
 export function generateShortSlug(): string {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -163,6 +168,7 @@ export const dbStore = {
       }
       db.users.push(user);
       writeLocalDb(db);
+      void syncUserToSupabase(user);
     }
     return user;
   },
@@ -203,6 +209,7 @@ export const dbStore = {
     if (idx >= 0) db.coupons[idx] = next;
     else db.coupons.push(next);
     writeLocalDb(db);
+    void syncCouponToSupabase(next);
     return db.coupons;
   },
 
@@ -231,6 +238,7 @@ export const dbStore = {
     };
     db.cards.unshift(card);
     writeLocalDb(db);
+    void syncCardToSupabase(card);
     return card;
   },
 
@@ -256,6 +264,7 @@ export const dbStore = {
     if (idx < 0) return null;
     db.cards[idx] = { ...db.cards[idx], ...patch, updatedAt: new Date().toISOString() };
     writeLocalDb(db);
+    void syncCardToSupabase(db.cards[idx]);
     return db.cards[idx];
   },
 
@@ -281,6 +290,7 @@ export const dbStore = {
     };
     db.rsvps.unshift(rec);
     writeLocalDb(db);
+    void syncRsvpToSupabase(rec);
     return rec;
   },
 
@@ -297,6 +307,7 @@ export const dbStore = {
     };
     db.replies.unshift(rec);
     writeLocalDb(db);
+    void syncReplyToSupabase(rec);
     return rec;
   },
 
@@ -309,6 +320,7 @@ export const dbStore = {
     };
     db.orders.unshift(ord);
     writeLocalDb(db);
+    void syncOrderToSupabase(ord);
     return ord;
   },
 
@@ -332,18 +344,31 @@ export const dbStore = {
       if (cp) cp.uses += 1;
     }
     writeLocalDb(db);
+    void syncOrderToSupabase(ord);
+    return ord;
+  },
+
+  markOrderRefunded(razorpayOrderId: string): OrderRecord | null {
+    const db = readLocalDb();
+    const ord = db.orders.find((o) => o.razorpayOrderId === razorpayOrderId);
+    if (!ord) return null;
+    ord.status = "refunded";
+    writeLocalDb(db);
+    void syncOrderToSupabase(ord);
     return ord;
   },
 
   logAnalytics(ev: Omit<AnalyticsEventRecord, "id" | "createdAt">) {
     const db = readLocalDb();
-    db.analytics.unshift({
+    const event: AnalyticsEventRecord = {
       ...ev,
       id: `ev-${crypto.randomUUID().slice(0, 8)}`,
       createdAt: new Date().toISOString(),
-    });
+    };
+    db.analytics.unshift(event);
     if (db.analytics.length > 5000) db.analytics = db.analytics.slice(0, 5000);
     writeLocalDb(db);
+    void syncAnalyticsToSupabase(event);
   },
 
   listAnalyticsForCard(cardId: string): AnalyticsEventRecord[] {
@@ -364,6 +389,7 @@ export const dbStore = {
     const card = db.cards.find((c) => c.id === cardId);
     if (card && count >= 3) card.status = "reported";
     writeLocalDb(db);
+    void syncReportToSupabase(rep);
     return rep;
   },
 

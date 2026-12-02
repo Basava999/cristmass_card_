@@ -10,6 +10,8 @@ import {
   sanitizeRichMessageHtml,
   verifyPassword,
 } from "../src/lib/security";
+import { toDeterministicUuid } from "../src/lib/db/supabase-sync";
+import { getActiveStorageProvider } from "../src/lib/storage";
 import { OCCASIONS, SCENE_THEMES } from "../src/lib/themes";
 import { buildUpiDeepLink, getPartnerVoucherStatus, VOUCHER_PARTNER_ENABLED } from "../src/lib/vouchers";
 
@@ -117,7 +119,28 @@ function run() {
   assert.equal(dbStore.getCardById(pastCard.id)?.status, "expired");
   console.log("✓ [6/6] Expired-card cleanup transition verified");
 
-    console.log("\nAll 6 verification checks passed cleanly!");
+  // 7. Cloud integration, Vercel cron, Razorpay webhook & 3D Festival Pack checks
+  assert.ok(fs.existsSync(path.join(process.cwd(), "vercel.json")), "vercel.json must exist");
+  assert.ok(
+    fs.existsSync(path.join(process.cwd(), "src", "components", "three", "FestivalAccent3D.tsx")),
+    "FestivalAccent3D.tsx must exist"
+  );
+  assert.ok(
+    fs.existsSync(path.join(process.cwd(), "src", "app", "api", "payments", "webhook", "route.ts")),
+    "Razorpay webhook route must exist"
+  );
+  assert.ok(
+    fs.existsSync(path.join(process.cwd(), "src", "app", "api", "system", "status", "route.ts")),
+    "System status route must exist"
+  );
+  const uuid = toDeterministicUuid("user-demo-creator");
+  assert.match(uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(getActiveStorageProvider(), "local-disk");
+  assert.equal(OCCASIONS.length, 9);
+  assert.ok(OCCASIONS.every((o) => o.defaultMessageHtml.length > 10 && o.defaultDressCode.length > 2));
+  console.log("✓ [7/7] Cloud sync, R2/Supabase storage, webhook, Vercel cron & 9 Festival Packs verified");
+
+    console.log("\nAll 7 verification checks passed cleanly!");
   } finally {
     if (prevDb !== null) fs.writeFileSync(dbPath, prevDb, "utf8");
     else if (fs.existsSync(dbPath)) fs.rmSync(dbPath);

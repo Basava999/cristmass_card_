@@ -37,8 +37,8 @@ export default function CreatorStudio({
     occasion: occMeta.id,
     theme: occMeta.defaultTheme,
     title: occMeta.defaultTitle,
-    messageHtml: "Wishing you a season filled with <b>joy, starlight &amp; warm cocoa</b>!",
-    messagePlain: "Wishing you a season filled with joy, starlight & warm cocoa!",
+    messageHtml: occMeta.defaultMessageHtml,
+    messagePlain: occMeta.defaultMessageHtml.replace(/<[^>]*>/g, ""),
     senderName: "Aarav & Diya",
     recipientName: "Rhea & Family",
     eventDateTime: "2026-12-24T20:00",
@@ -47,7 +47,7 @@ export default function CreatorStudio({
     addressText: "100 Feet Road, Indiranagar, Bengaluru",
     lat: 12.9716,
     lng: 77.5946,
-    dressCode: "Festive Red & Gold",
+    dressCode: occMeta.defaultDressCode,
     rsvpEnabled: true,
     musicTrack: "jingle-joy",
     voiceCaptions: "",
@@ -236,6 +236,9 @@ export default function CreatorStudio({
                   occasion: occ,
                   theme: found?.defaultTheme || prev.theme,
                   title: found?.defaultTitle || prev.title,
+                  messageHtml: found?.defaultMessageHtml || prev.messageHtml,
+                  messagePlain: (found?.defaultMessageHtml || prev.messageHtml).replace(/<[^>]*>/g, ""),
+                  dressCode: found?.defaultDressCode || prev.dressCode,
                 }));
               }}
               className="w-full rounded-xl border border-white/15 bg-[#12101d] px-3.5 py-2.5 text-xs text-white"
@@ -528,6 +531,7 @@ export default function CreatorStudio({
 
           <RecipientStage3D
             theme={content.theme}
+            occasion={content.occasion}
             tier="medium"
             pose="wave"
             treeLit={treeLit}

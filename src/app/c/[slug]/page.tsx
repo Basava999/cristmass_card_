@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import RecipientExperience from "@/components/recipient/RecipientExperience";
 import { dbStore } from "@/lib/db/store";
+import { fetchSupabaseCardBySlug } from "@/lib/db/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const card = dbStore.getCardBySlug(slug);
+  const card = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
   if (!card || card.status !== "published") {
     return { title: "Card Not Found — SantaLive" };
   }
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function RecipientCardPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const card = dbStore.getCardBySlug(slug);
+  const card = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
 
   if (!card || card.status === "removed" || card.status === "reported" || card.status === "expired" || new Date(card.expiresAt).getTime() <= Date.now()) {
     return (

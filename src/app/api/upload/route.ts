@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/security";
+import { uploadMediaAsset } from "@/lib/storage";
 
 const ALLOWED_MIME = new Set([
   "image/jpeg",
@@ -42,20 +41,23 @@ export async function POST(req: NextRequest) {
 
     const ext = (file.name.split(".").pop() || "bin").replace(/[^a-z0-9]/gi, "").slice(0, 6) || "bin";
     const fileName = `${kind}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
-
-    // Store locally inside public/uploads for zero-config local execution (replace with signed R2 PUT in production)
-    const dir = path.join(process.cwd(), "public", "uploads");
-    fs.mkdirSync(dir, { recursive: true });
     const bytes = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(path.join(dir, fileName), bytes);
+
+    const stored = await uploadMediaAsset({
+      bytes,
+      fileName,
+      contentType: file.type,
+      kind,
+    });
 
     return NextResponse.json({
       id: `ast-${crypto.randomUUID().slice(0, 8)}`,
       kind,
-      url: `/uploads/${fileName}`,
+      url: stored.url,
+      storageKey: stored.storageKey,
       bytes: file.size,
       moderationStatus: "approved",
-      storageProvider: process.env.R2_BUCKET_NAME && process.env.R2_ACCESS_KEY_ID ? "r2-stub" : "local",
+      storageProvider: stored.provider,
     });
   } catch {
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });

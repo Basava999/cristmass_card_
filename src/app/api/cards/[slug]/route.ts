@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbStore } from "@/lib/db/store";
+import { fetchSupabaseCardBySlug } from "@/lib/db/supabase-sync";
 import { cleanPlainText, sanitizeRichMessageHtml, verifyPassword } from "@/lib/security";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const card = dbStore.getCardBySlug(slug);
+  const card = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
   if (!card || card.status !== "published") {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }
@@ -15,7 +16,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const card = dbStore.getCardBySlug(slug);
+  const card = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
   if (!card || card.status !== "published") {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }

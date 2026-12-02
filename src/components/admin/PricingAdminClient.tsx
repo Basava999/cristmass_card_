@@ -1,8 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CouponRecord, PlanConfig, PlanId } from "@/lib/types";
+
+interface SystemStatus {
+  database: string;
+  storage: string;
+  payments: string;
+  webhookConfigured: boolean;
+  aiMode: string;
+  cronProtected: boolean;
+  adminProtected: boolean;
+}
 
 interface BulkPackInfo {
   id: string;
@@ -29,6 +39,14 @@ export default function PricingAdminClient({
   const [newCode, setNewCode] = useState("");
   const [newPercent, setNewPercent] = useState(25);
   const [newMaxUses, setNewMaxUses] = useState(200);
+  const [sysStatus, setSysStatus] = useState<SystemStatus | null>(null);
+
+  useEffect(() => {
+    fetch("/api/system/status")
+      .then((r) => r.json())
+      .then((d: SystemStatus) => setSysStatus(d))
+      .catch(() => {});
+  }, []);
 
   const savePlan = async (planId: PlanId) => {
     setSavingId(planId);
@@ -131,6 +149,35 @@ export default function PricingAdminClient({
           <div className="rounded-2xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-3 text-xs text-emerald-100">
             {statusMsg}
           </div>
+        )}
+
+        {sysStatus && (
+          <section className="rounded-3xl border border-amber-300/25 bg-white/[0.04] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-xl font-bold">Cloud &amp; Live Launch Readiness</h2>
+              <span className="text-xs text-white/60">Auto-switches to cloud providers when `.env` keys are added</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              <span className={`rounded-full border px-3 py-1 ${sysStatus.database === "supabase" ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-amber-300/30 bg-amber-300/10 text-amber-200"}`}>
+                DB: {sysStatus.database === "supabase" ? "Supabase Postgres Live" : "Local JSON Fallback"}
+              </span>
+              <span className={`rounded-full border px-3 py-1 ${sysStatus.storage !== "local-disk" ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-amber-300/30 bg-amber-300/10 text-amber-200"}`}>
+                Storage: {sysStatus.storage}
+              </span>
+              <span className={`rounded-full border px-3 py-1 ${sysStatus.payments === "razorpay-live" ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-amber-300/30 bg-amber-300/10 text-amber-200"}`}>
+                UPI Gateway: {sysStatus.payments}
+              </span>
+              <span className={`rounded-full border px-3 py-1 ${sysStatus.webhookConfigured ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-white/20 bg-white/5 text-white/70"}`}>
+                Webhook Secret: {sysStatus.webhookConfigured ? "Set" : "Pending"}
+              </span>
+              <span className={`rounded-full border px-3 py-1 ${sysStatus.cronProtected ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-white/20 bg-white/5 text-white/70"}`}>
+                Cron Guard: {sysStatus.cronProtected ? "Set" : "Open"}
+              </span>
+              <span className={`rounded-full border px-3 py-1 ${sysStatus.adminProtected ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-white/20 bg-white/5 text-white/70"}`}>
+                Admin Guard: {sysStatus.adminProtected ? "Set" : "Open"}
+              </span>
+            </div>
+          </section>
         )}
 
         <section className="space-y-4">

@@ -53,10 +53,12 @@ export default function RecipientExperience({
   const [rsvpOpen, setRsvpOpen] = useState(false);
   const [photoLightbox, setPhotoLightbox] = useState<MediaAssetItem | null>(null);
   const [shareUrl, setShareUrl] = useState("");
+  const [debugMode, setDebugMode] = useState(false);
   const shakeRef = useRef(0);
 
   useEffect(() => {
     setShareUrl(window.location.href);
+    setDebugMode(new URL(window.location.href).searchParams.get("debug") === "1");
     const mq = matchMedia("(prefers-reduced-motion: reduce)");
     setReducedMotion(mq.matches);
     const { tier: resolved, info } = resolveQualityTier(plan.lite3DOnly);
@@ -250,6 +252,11 @@ export default function RecipientExperience({
           )}
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
+          {debugMode && (
+            <span className="rounded-full border border-emerald-300/35 bg-black/70 px-2.5 py-1 text-[10px] font-mono text-emerald-200 backdrop-blur-md">
+              Tier: {tier} · RM: {reducedMotion ? "on" : "off"}
+            </span>
+          )}
           <button
             type="button"
             onClick={toggleMute}

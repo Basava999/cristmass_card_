@@ -1,7 +1,7 @@
 import Link from "next/link";
 import PricingSection from "@/components/landing/PricingSection";
 import SampleCardsShowcase from "@/components/landing/SampleCardsShowcase";
-import SnowGlobeHero3D from "@/components/landing/SnowGlobeHero3D";
+import SnowGlobeHeroLazy from "@/components/landing/SnowGlobeHeroLazy";
 import { dbStore } from "@/lib/db/store";
 import { OCCASIONS } from "@/lib/themes";
 
@@ -83,7 +83,7 @@ export default function HomePage() {
 
           <div className="lg:col-span-6">
             <div className="relative rounded-[32px] border border-amber-200/20 bg-gradient-to-b from-white/[0.05] to-black/35 p-3 shadow-[0_24px_90px_rgba(0,0,0,0.75)] backdrop-blur-md">
-              <SnowGlobeHero3D />
+              <SnowGlobeHeroLazy />
             </div>
           </div>
         </section>

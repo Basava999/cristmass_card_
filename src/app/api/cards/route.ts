@@ -6,6 +6,8 @@ import type { CardContent, PlanId } from "@/lib/types";
 
 const CreateCardSchema = z.object({
   ownerId: z.string().optional().default("user-demo-creator"),
+  orderId: z.string().optional(),
+  bulkCount: z.number().int().min(1).max(50).optional().default(1),
   plan: z.enum(["free", "basic", "premium", "business"]).default("free"),
   password: z.string().max(40).optional(),
   content: z.object({
@@ -108,23 +110,53 @@ export async function POST(req: NextRequest) {
       customLogoUrl: planCfg.allowsCustomBranding ? parsed.content.customLogoUrl : undefined,
     };
 
-    const card = dbStore.createCard({
-      ownerId: parsed.ownerId,
+    if (parsed.orderId) {
+      const ord = dbStore.getOrderById(parsed.orderId);
+      if (!ord || ord.status !== "paid") {
+        return NextResponse.json({ error: "Order has not completed UPI/card payment yet." }, { status: 402 });
+      }
+    }
+
+    const totalToMint = planCfg.allowsCustomBranding ? Math.min(50, parsed.bulkCount || 1) : 1;
+    const ownerId = parsed.ownerId || "user-demo-creator";
+    const passwordHash = parsed.password?.trim() ? hashPassword(parsed.password.trim()) : null;
+
+    const primaryCard = dbStore.createCard({
+      ownerId,
       slug: generateShortSlug(),
       theme: cleanContent.theme,
       plan: planCfg.id,
       status: "published",
-      passwordHash: parsed.password?.trim() ? hashPassword(parsed.password.trim()) : null,
+      passwordHash,
       content: cleanContent,
       expiresAt,
     });
 
-    const { passwordHash: _pw, ...safeCard } = card;
+    const bulkPaths: string[] = [`/c/${primaryCard.slug}`];
+    for (let i = 1; i < totalToMint; i++) {
+      const clone = dbStore.createCard({
+        ownerId,
+        slug: generateShortSlug(),
+        theme: cleanContent.theme,
+        plan: planCfg.id,
+        status: "published",
+        passwordHash,
+        content: {
+          ...cleanContent,
+          title: `${cleanContent.title} (#${i + 1})`.slice(0, 90),
+        },
+        expiresAt,
+      });
+      bulkPaths.push(`/c/${clone.slug}`);
+    }
+
+    const { passwordHash: _pw, ...safeCard } = primaryCard;
     void _pw;
 
     return NextResponse.json({
       card: safeCard,
-      sharePath: `/c/${card.slug}`,
+      sharePath: `/c/${primaryCard.slug}`,
+      bulkPaths,
     }, { status: 201 });
   } catch (err) {
     console.error(err);

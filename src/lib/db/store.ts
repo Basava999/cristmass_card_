@@ -312,12 +312,21 @@ export const dbStore = {
     return ord;
   },
 
-  markOrderPaid(razorpayOrderId: string, razorpayPaymentId: string): OrderRecord | null {
+  getOrderByRazorpayOrderId(razorpayOrderId: string): OrderRecord | null {
+    return readLocalDb().orders.find((o) => o.razorpayOrderId === razorpayOrderId) || null;
+  },
+
+  getOrderById(id: string): OrderRecord | null {
+    return readLocalDb().orders.find((o) => o.id === id) || null;
+  },
+
+  markOrderPaid(razorpayOrderId: string, razorpayPaymentId: string, cardId?: string): OrderRecord | null {
     const db = readLocalDb();
     const ord = db.orders.find((o) => o.razorpayOrderId === razorpayOrderId);
     if (!ord) return null;
     ord.status = "paid";
     ord.razorpayPaymentId = razorpayPaymentId;
+    if (cardId) ord.cardId = cardId;
     if (ord.couponCode) {
       const cp = db.coupons.find((c) => c.code === ord.couponCode);
       if (cp) cp.uses += 1;

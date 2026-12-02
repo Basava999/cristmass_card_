@@ -11,7 +11,11 @@ import type { MediaAssetItem, ThemeId } from "@/lib/types";
 import InteractiveGiftBox3D from "./InteractiveGiftBox3D";
 import PhotoOrnaments3D from "./PhotoOrnaments3D";
 import SantaCharacter, { type SantaPose } from "./SantaCharacter";
+import CozyFireplaceTheme from "./themes/CozyFireplaceTheme";
+import GoldenLuxeTheme from "./themes/GoldenLuxeTheme";
+import NorthPoleWorkshopTheme from "./themes/NorthPoleWorkshopTheme";
 import SnowyVillageTheme from "./themes/SnowyVillageTheme";
+import StarrySleighNightTheme from "./themes/StarrySleighNightTheme";
 
 class WebGLErrorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -180,7 +184,6 @@ export default function RecipientStage3D({
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }) {
   const [introProgress, setIntroProgress] = useState(introActive ? 0 : 1);
-  void theme;
   const parallaxRef = useRef({ x: 0, y: 0 });
   const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
 
@@ -239,8 +242,17 @@ export default function RecipientStage3D({
             onIntroComplete={onIntroComplete}
           />
 
-          {/* Day 2-3 Hero Theme (Snowy Village); Days 4-7 add the other 4 themes cleanly here */}
-          <SnowyVillageTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          {theme === "cozy-fireplace" ? (
+            <CozyFireplaceTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          ) : theme === "north-pole-workshop" ? (
+            <NorthPoleWorkshopTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          ) : theme === "starry-sleigh-night" ? (
+            <StarrySleighNightTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          ) : theme === "golden-luxe" ? (
+            <GoldenLuxeTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          ) : (
+            <SnowyVillageTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
+          )}
           <SantaCharacter pose={pose} position={[0, 0, 1.35]} onTapSanta={onTapSanta} />
           <PhotoOrnaments3D media={media} treePos={[-1.9, 0, -0.7]} onSelect={onSelectPhoto} />
           <InteractiveGiftBox3D position={[1.45, 0.28, 1.15]} opened={giftOpened} onOpen={onOpenGift} />

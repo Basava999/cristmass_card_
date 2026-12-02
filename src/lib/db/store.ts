@@ -1,0 +1,374 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { createClient } from "@supabase/supabase-js";
+import { DEFAULT_PLANS } from "../plans";
+import { createSampleCards } from "../sample-cards";
+import type {
+  AbuseReportRecord,
+  AnalyticsEventRecord,
+  CardRecord,
+  CouponRecord,
+  OrderRecord,
+  PlanConfig,
+  PlanId,
+  ReplyRecord,
+  RsvpRecord,
+  UserRecord,
+} from "../types";
+
+export interface LocalDbShape {
+  users: UserRecord[];
+  cards: CardRecord[];
+  rsvps: RsvpRecord[];
+  replies: ReplyRecord[];
+  orders: OrderRecord[];
+  coupons: CouponRecord[];
+  plans: Record<PlanId, PlanConfig>;
+  analytics: AnalyticsEventRecord[];
+  reports: AbuseReportRecord[];
+}
+
+const DB_DIR = path.join(process.cwd(), ".data");
+const DB_FILE = path.join(DB_DIR, "santalive-db.json");
+
+function seedDb(): LocalDbShape {
+  const now = new Date().toISOString();
+  const sampleCards = createSampleCards();
+  return {
+    users: [
+      {
+        id: "user-demo-creator",
+        email: "creator@santalive.app",
+        name: "Aarav (Demo Creator)",
+        referralCode: "AARAV25",
+        referralCredits: 2,
+        createdAt: now,
+      },
+    ],
+    cards: sampleCards,
+    rsvps: [
+      {
+        id: "rsvp-1",
+        cardId: sampleCards[0].id,
+        guestName: "Rhea Kapoor",
+        status: "yes",
+        attendeeCount: 2,
+        note: "Bringing homemade gingerbread!",
+        createdAt: now,
+      },
+      {
+        id: "rsvp-2",
+        cardId: sampleCards[0].id,
+        guestName: "Kabir Menon",
+        status: "maybe",
+        attendeeCount: 1,
+        note: "Landing at 7:30 PM, will try to make it!",
+        createdAt: now,
+      },
+    ],
+    replies: [
+      {
+        id: "rep-1",
+        cardId: sampleCards[0].id,
+        guestName: "Priya",
+        message: "This 3D snowy village card is magical! See you on the 24th!",
+        createdAt: now,
+      },
+    ],
+    orders: [],
+    coupons: [
+      { code: "SANTA50", discountPercent: 50, active: true, maxUses: 500, uses: 12 },
+      { code: "FESTIVE20", discountPercent: 20, active: true, maxUses: 1000, uses: 41 },
+      { code: "FIRSTFREE", discountPercent: 100, active: true, maxUses: 100, uses: 5 },
+    ],
+    plans: structuredClone(DEFAULT_PLANS),
+    analytics: [],
+    reports: [],
+  };
+}
+
+function readLocalDb(): LocalDbShape {
+  fs.mkdirSync(DB_DIR, { recursive: true });
+  if (!fs.existsSync(DB_FILE)) {
+    const initial = seedDb();
+    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
+    return initial;
+  }
+  try {
+    const raw = fs.readFileSync(DB_FILE, "utf8");
+    const parsed = JSON.parse(raw) as Partial<LocalDbShape>;
+    const seeded = seedDb();
+    return {
+      users: parsed.users ?? seeded.users,
+      cards: parsed.cards ?? seeded.cards,
+      rsvps: parsed.rsvps ?? seeded.rsvps,
+      replies: parsed.replies ?? seeded.replies,
+      orders: parsed.orders ?? [],
+      coupons: parsed.coupons ?? seeded.coupons,
+      plans: parsed.plans ?? seeded.plans,
+      analytics: parsed.analytics ?? [],
+      reports: parsed.reports ?? [],
+    };
+  } catch {
+    const fallback = seedDb();
+    fs.writeFileSync(DB_FILE, JSON.stringify(fallback, null, 2), "utf8");
+    return fallback;
+  }
+}
+
+function writeLocalDb(db: LocalDbShape) {
+  fs.mkdirSync(DB_DIR, { recursive: true });
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf8");
+}
+
+export function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+export function generateShortSlug(): string {
+  const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+  let out = "";
+  const bytes = crypto.randomBytes(6);
+  for (let i = 0; i < 6; i++) out += chars[bytes[i] % chars.length];
+  return out;
+}
+
+export const dbStore = {
+  getOrCreateUser(email: string, name?: string, referredByCode?: string): UserRecord {
+    const db = readLocalDb();
+    const cleanEmail = email.trim().toLowerCase();
+    let user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    if (!user) {
+      const code =
+        (cleanEmail.split("@")[0].replace(/[^a-z0-9]/gi, "").slice(0, 5).toUpperCase() || "SANTA") +
+        crypto.randomInt(10, 99);
+      user = {
+        id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+        email: cleanEmail,
+        name: name?.trim() || cleanEmail.split("@")[0],
+        referralCode: code,
+        referredBy: referredByCode?.trim().toUpperCase() || undefined,
+        referralCredits: referredByCode ? 1 : 0, // Give 1 card, get 1 card
+        createdAt: new Date().toISOString(),
+      };
+      if (referredByCode) {
+        const refOwner = db.users.find((u) => u.referralCode === referredByCode.trim().toUpperCase());
+        if (refOwner && refOwner.email !== cleanEmail) {
+          refOwner.referralCredits += 1;
+        }
+      }
+      db.users.push(user);
+      writeLocalDb(db);
+    }
+    return user;
+  },
+
+  getUserById(userId: string): UserRecord | null {
+    return readLocalDb().users.find((u) => u.id === userId) || null;
+  },
+
+  consumeReferralCredit(userId: string): boolean {
+    const db = readLocalDb();
+    const u = db.users.find((x) => x.id === userId);
+    if (!u || u.referralCredits <= 0) return false;
+    u.referralCredits -= 1;
+    writeLocalDb(db);
+    return true;
+  },
+
+  listPlans(): Record<PlanId, PlanConfig> {
+    return readLocalDb().plans;
+  },
+
+  updatePlan(planId: PlanId, patch: Partial<PlanConfig>): Record<PlanId, PlanConfig> {
+    const db = readLocalDb();
+    db.plans[planId] = { ...db.plans[planId], ...patch, id: planId };
+    writeLocalDb(db);
+    return db.plans;
+  },
+
+  listCoupons(): CouponRecord[] {
+    return readLocalDb().coupons;
+  },
+
+  upsertCoupon(c: CouponRecord): CouponRecord[] {
+    const db = readLocalDb();
+    const code = c.code.trim().toUpperCase();
+    const idx = db.coupons.findIndex((x) => x.code === code);
+    const next: CouponRecord = { ...c, code };
+    if (idx >= 0) db.coupons[idx] = next;
+    else db.coupons.push(next);
+    writeLocalDb(db);
+    return db.coupons;
+  },
+
+  applyCoupon(code: string | undefined, baseInr: number): { discountInr: number; coupon?: CouponRecord } {
+    if (!code) return { discountInr: 0 };
+    const clean = code.trim().toUpperCase();
+    const db = readLocalDb();
+    const c = db.coupons.find((x) => x.code === clean && x.active && x.uses < x.maxUses);
+    if (!c) return { discountInr: 0 };
+    const discountInr = Math.round((baseInr * c.discountPercent) / 100);
+    return { discountInr, coupon: c };
+  },
+
+  createCard(input: Omit<CardRecord, "id" | "viewsCount" | "createdAt" | "updatedAt">): CardRecord {
+    const db = readLocalDb();
+    let slug = input.slug || generateShortSlug();
+    while (db.cards.some((c) => c.slug === slug)) slug = generateShortSlug();
+    const now = new Date().toISOString();
+    const card: CardRecord = {
+      ...input,
+      slug,
+      id: `card-${crypto.randomUUID().slice(0, 8)}`,
+      viewsCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.cards.unshift(card);
+    writeLocalDb(db);
+    return card;
+  },
+
+  getCardBySlug(slug: string): CardRecord | null {
+    const db = readLocalDb();
+    return db.cards.find((c) => c.slug === slug) || null;
+  },
+
+  getCardById(id: string): CardRecord | null {
+    const db = readLocalDb();
+    return db.cards.find((c) => c.id === id) || null;
+  },
+
+  listCardsByOwner(ownerId: string): CardRecord[] {
+    const db = readLocalDb();
+    if (ownerId === "user-demo-creator") return db.cards;
+    return db.cards.filter((c) => c.ownerId === ownerId);
+  },
+
+  updateCard(id: string, patch: Partial<CardRecord>): CardRecord | null {
+    const db = readLocalDb();
+    const idx = db.cards.findIndex((c) => c.id === id);
+    if (idx < 0) return null;
+    db.cards[idx] = { ...db.cards[idx], ...patch, updatedAt: new Date().toISOString() };
+    writeLocalDb(db);
+    return db.cards[idx];
+  },
+
+  incrementViews(slug: string) {
+    const db = readLocalDb();
+    const c = db.cards.find((x) => x.slug === slug);
+    if (c) {
+      c.viewsCount += 1;
+      writeLocalDb(db);
+    }
+  },
+
+  listRsvps(cardId: string): RsvpRecord[] {
+    return readLocalDb().rsvps.filter((r) => r.cardId === cardId);
+  },
+
+  addRsvp(input: Omit<RsvpRecord, "id" | "createdAt">): RsvpRecord {
+    const db = readLocalDb();
+    const rec: RsvpRecord = {
+      ...input,
+      id: `rsvp-${crypto.randomUUID().slice(0, 8)}`,
+      createdAt: new Date().toISOString(),
+    };
+    db.rsvps.unshift(rec);
+    writeLocalDb(db);
+    return rec;
+  },
+
+  listReplies(cardId: string): ReplyRecord[] {
+    return readLocalDb().replies.filter((r) => r.cardId === cardId);
+  },
+
+  addReply(input: Omit<ReplyRecord, "id" | "createdAt">): ReplyRecord {
+    const db = readLocalDb();
+    const rec: ReplyRecord = {
+      ...input,
+      id: `rep-${crypto.randomUUID().slice(0, 8)}`,
+      createdAt: new Date().toISOString(),
+    };
+    db.replies.unshift(rec);
+    writeLocalDb(db);
+    return rec;
+  },
+
+  createOrder(input: Omit<OrderRecord, "id" | "createdAt">): OrderRecord {
+    const db = readLocalDb();
+    const ord: OrderRecord = {
+      ...input,
+      id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+      createdAt: new Date().toISOString(),
+    };
+    db.orders.unshift(ord);
+    writeLocalDb(db);
+    return ord;
+  },
+
+  markOrderPaid(razorpayOrderId: string, razorpayPaymentId: string): OrderRecord | null {
+    const db = readLocalDb();
+    const ord = db.orders.find((o) => o.razorpayOrderId === razorpayOrderId);
+    if (!ord) return null;
+    ord.status = "paid";
+    ord.razorpayPaymentId = razorpayPaymentId;
+    if (ord.couponCode) {
+      const cp = db.coupons.find((c) => c.code === ord.couponCode);
+      if (cp) cp.uses += 1;
+    }
+    writeLocalDb(db);
+    return ord;
+  },
+
+  logAnalytics(ev: Omit<AnalyticsEventRecord, "id" | "createdAt">) {
+    const db = readLocalDb();
+    db.analytics.unshift({
+      ...ev,
+      id: `ev-${crypto.randomUUID().slice(0, 8)}`,
+      createdAt: new Date().toISOString(),
+    });
+    if (db.analytics.length > 5000) db.analytics = db.analytics.slice(0, 5000);
+    writeLocalDb(db);
+  },
+
+  listAnalyticsForCard(cardId: string): AnalyticsEventRecord[] {
+    return readLocalDb().analytics.filter((e) => e.cardId === cardId);
+  },
+
+  addReport(cardId: string, reason: string): AbuseReportRecord {
+    const db = readLocalDb();
+    const rep: AbuseReportRecord = {
+      id: `ab-${crypto.randomUUID().slice(0, 8)}`,
+      cardId,
+      reason,
+      createdAt: new Date().toISOString(),
+    };
+    db.reports.unshift(rep);
+    // Auto-flag card after 3 distinct abuse reports
+    const count = db.reports.filter((r) => r.cardId === cardId).length;
+    const card = db.cards.find((c) => c.id === cardId);
+    if (card && count >= 3) card.status = "reported";
+    writeLocalDb(db);
+    return rep;
+  },
+
+  cleanupExpired(): number {
+    const db = readLocalDb();
+    const now = Date.now();
+    let count = 0;
+    for (const c of db.cards) {
+      if (c.status === "published" && new Date(c.expiresAt).getTime() <= now) {
+        c.status = "expired";
+        count++;
+      }
+    }
+    if (count > 0) writeLocalDb(db);
+    return count;
+  },
+};

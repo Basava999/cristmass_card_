@@ -1,11 +1,14 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { QualityTier } from "@/lib/quality";
 
-function sampleTextStars(text: string, maxParticles: number): { coords: Float32Array; count: number; widthUnits: number; heightUnits: number } | null {
+function sampleTextStars(
+  text: string,
+  maxParticles: number
+): { coords: Float32Array; count: number; widthUnits: number; heightUnits: number } | null {
   if (typeof document === "undefined" || maxParticles <= 0 || !text.trim()) return null;
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -28,15 +31,12 @@ function sampleTextStars(text: string, maxParticles: number): { coords: Float32A
   for (let y = 0; y < canvas.height; y += step) {
     for (let x = 0; x < canvas.width; x += step) {
       if (img[(y * canvas.width + x) * 4 + 3] > 110) {
-        const nx = (x / canvas.width - 0.5) * 2;
-        const ny = (0.5 - y / canvas.height) * 2;
-        hits.push([nx, ny]);
+        hits.push([(x / canvas.width - 0.5) * 2, (0.5 - y / canvas.height) * 2]);
       }
     }
   }
   if (hits.length === 0) return null;
 
-  // Reservoir-uniform stride sampling to stay within budget
   const count = Math.min(maxParticles, hits.length);
   const coords = new Float32Array(count * 2);
   const stride = hits.length / count;
@@ -61,7 +61,7 @@ function AuroraShaderCurtain({
   burstTimeRef: React.MutableRefObject<number>;
 }) {
   const geom = useMemo(
-    () => new THREE.CylinderGeometry(31, 35, 20, 72, 8, true, -Math.PI * 0.65, Math.PI * 1.3),
+    () => new THREE.CylinderGeometry(31, 35, 20, 72, 8, true, -Math.PI * 0.68, Math.PI * 1.36),
     []
   );
 
@@ -83,7 +83,7 @@ function AuroraShaderCurtain({
           void main(){
             vUv = uv;
             vec3 p = position;
-            float wave = sin(uv.x * 14.0 + uTime * 0.42) * 1.4 + cos(uv.x * 26.0 - uTime * 0.28) * 0.7;
+            float wave = sin(uv.x * 15.0 + uTime * 0.42) * 1.5 + cos(uv.x * 28.0 - uTime * 0.28) * 0.75;
             p.xz += normalize(p.xz) * wave * (0.35 + uv.y);
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
           }`,
@@ -93,24 +93,24 @@ function AuroraShaderCurtain({
           varying vec2 vUv;
 
           float band(float x, float t, float freq, float phase){
-            return 0.5 + 0.5 * sin(x * freq + t + sin(x * freq * 0.43 - t * 0.7 + phase) * 2.2);
+            return 0.5 + 0.5 * sin(x * freq + t + sin(x * freq * 0.43 - t * 0.7 + phase) * 2.3);
           }
 
           void main(){
             float edgeX = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
-            float vert = pow(smoothstep(0.0, 0.25, vUv.y), 1.2) * smoothstep(1.0, 0.28, vUv.y);
+            float vert = pow(smoothstep(0.0, 0.24, vUv.y), 1.2) * smoothstep(1.0, 0.28, vUv.y);
             float r1 = band(vUv.x, uTime * 0.3, 30.0, 0.0);
             float r2 = band(vUv.x, -uTime * 0.21, 52.0, 1.8);
             float curtain = pow(r1 * 0.65 + r2 * 0.48, 1.9);
-            float shimmer = 0.78 + 0.22 * sin(vUv.x * 84.0 + uTime * 1.6);
+            float shimmer = 0.78 + 0.22 * sin(vUv.x * 86.0 + uTime * 1.6);
 
-            vec3 emerald = vec3(0.15, 0.96, 0.74);
-            vec3 skyBlue = vec3(0.26, 0.72, 1.0);
+            vec3 emerald = vec3(0.14, 0.98, 0.72);
+            vec3 skyBlue = vec3(0.24, 0.76, 1.0);
             vec3 col = mix(emerald, skyBlue, smoothstep(0.2, 0.65, vUv.y));
-            col = mix(col, uAccent, 0.35 + 0.25 * uBurst);
+            col = mix(col, uAccent, 0.35 + 0.28 * uBurst);
 
-            float boost = 1.0 + uBurst * 1.25;
-            float a = edgeX * vert * curtain * shimmer * 0.26 * boost;
+            float boost = 1.0 + uBurst * 1.3;
+            float a = edgeX * vert * curtain * shimmer * 0.28 * boost;
             if (a < 0.002) discard;
             gl_FragColor = vec4(col * a, a);
           }`,
@@ -128,7 +128,7 @@ function AuroraShaderCurtain({
   useFrame((state) => {
     mat.uniforms.uTime.value = reducedMotion ? 1.5 : state.clock.elapsedTime;
     const elapsed = state.clock.elapsedTime - burstTimeRef.current;
-    const b = elapsed >= 0 && elapsed < 3.6 ? Math.sin((elapsed / 3.6) * Math.PI) * Math.exp(-elapsed * 0.45) : 0;
+    const b = elapsed >= 0 && elapsed < 3.8 ? Math.sin((elapsed / 3.8) * Math.PI) * Math.exp(-elapsed * 0.45) : 0;
     mat.uniforms.uBurst.value = b;
   });
 
@@ -257,96 +257,138 @@ function StarConstellationTitle3D({
   return <points geometry={geom} material={mat} frustumCulled={false} />;
 }
 
+/** 5-Shell Ascending Rocket + Chrysanthemum Fireworks Shader */
 function MagicFireworks3D({
   burstNonce,
   reducedMotion,
-  countPerBurst,
+  perShell,
 }: {
   burstNonce: number;
   reducedMotion: boolean;
-  countPerBurst: number;
+  perShell: number;
 }) {
+  const { gl } = useThree();
   const burstClockRef = useRef(-10);
   const prevNonceRef = useRef(burstNonce);
+  const shells = 5;
+  const count = shells * perShell;
 
-  const bursts = useMemo(() => {
-    const origins: [number, number, number][] = [
-      [-4.8, 7.6, -10.5],
-      [4.6, 8.2, -11.5],
-      [0.2, 9.1, -13.0],
-    ];
-    const palette = ["#fde68a", "#fb7185", "#34f5c5"];
-
-    return origins.map((orig, bIdx) => {
-      const g = new THREE.BufferGeometry();
-      const pos = new Float32Array(countPerBurst * 3);
-      const vel = new Float32Array(countPerBurst * 3);
-      for (let i = 0; i < countPerBurst; i++) {
-        pos[i * 3] = orig[0];
-        pos[i * 3 + 1] = orig[1];
-        pos[i * 3 + 2] = orig[2];
-        const phi = ((i * 2.39996) % (Math.PI * 2));
-        const costh = 1 - (2 * (i + 0.5)) / countPerBurst;
-        const sinth = Math.sqrt(Math.max(0, 1 - costh * costh));
-        const speed = 2.6 + ((i * 0.618) % 1) * 3.0;
-        vel[i * 3] = Math.cos(phi) * sinth * speed;
-        vel[i * 3 + 1] = costh * speed;
-        vel[i * 3 + 2] = Math.sin(phi) * sinth * speed;
+  const { geom, mat } = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const meta = new Float32Array(count * 4);
+    for (let s = 0; s < shells; s++) {
+      for (let i = 0; i < perShell; i++) {
+        const idx = s * perShell + i;
+        const u = Math.random() * 2 - 1;
+        const th = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.max(0, 1 - u * u));
+        pos[idx * 3] = r * Math.cos(th);
+        pos[idx * 3 + 1] = u;
+        pos[idx * 3 + 2] = r * Math.sin(th);
+        meta[idx * 4] = s;
+        meta[idx * 4 + 1] = i < 6 ? 0.16 : 0.65 + Math.random() * 0.55;
+        meta[idx * 4 + 2] = s * 0.34;
+        meta[idx * 4 + 3] = Math.random();
       }
-      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      g.setAttribute("aVel", new THREE.BufferAttribute(vel, 3));
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...orig), 14);
+    }
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("aMeta", new THREE.BufferAttribute(meta, 4));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 8, -12), 28);
 
-      const m = new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: {
-          uElapsed: { value: 10 },
-          uDelay: { value: bIdx * 0.35 },
-          uColor: { value: new THREE.Color(palette[bIdx % palette.length]) },
+    const m = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uAge: { value: -1 },
+        uPR: { value: 1 },
+        uOrigins: {
+          value: [
+            new THREE.Vector3(-4.8, 7.6, -11.5),
+            new THREE.Vector3(4.6, 8.2, -12.0),
+            new THREE.Vector3(0.2, 9.2, -13.5),
+            new THREE.Vector3(-2.6, 8.8, -12.5),
+            new THREE.Vector3(2.8, 7.4, -11.0),
+          ],
         },
-        vertexShader: /* glsl */ `
-          attribute vec3 aVel;
-          uniform float uElapsed, uDelay;
-          varying float vAlpha;
-          void main(){
-            float t = uElapsed - uDelay;
-            if (t <= 0.0 || t > 2.8) {
-              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-              gl_PointSize = 0.0;
-              vAlpha = 0.0;
-              return;
-            }
-            vec3 p = position + aVel * t;
-            p.y -= 0.72 * t * t;
-            vec4 mv = modelViewMatrix * vec4(p, 1.0);
-            gl_PointSize = (36.0 * (1.0 - t / 3.2)) / max(1.0, -mv.z);
-            vAlpha = (1.0 - t / 2.8);
-            gl_Position = projectionMatrix * mv;
-          }`,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uColor;
-          varying float vAlpha;
-          void main(){
-            float d = length(gl_PointCoord - vec2(0.5));
-            if (d > 0.5 || vAlpha <= 0.01) discard;
-            float g = pow(1.0 - d * 2.0, 2.0);
-            gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.35) * g, g * vAlpha);
-          }`,
-      });
-      return { g, m };
+      },
+      vertexShader: /* glsl */ `
+        attribute vec4 aMeta;
+        uniform float uAge, uPR;
+        uniform vec3 uOrigins[5];
+        varying float vLife; varying float vShell; varying float vMix;
+        void main(){
+          float t = uAge - aMeta.z;
+          if (t <= 0.0 || t > 3.8) {
+            vLife = 0.0;
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            return;
+          }
+          int sIdx = int(clamp(aMeta.x + 0.1, 0.0, 4.0));
+          vec3 org = uOrigins[0];
+          if (sIdx == 1) org = uOrigins[1];
+          else if (sIdx == 2) org = uOrigins[2];
+          else if (sIdx == 3) org = uOrigins[3];
+          else if (sIdx == 4) org = uOrigins[4];
+
+          float climbDur = 0.58;
+          vec3 p;
+          float fade;
+          if (t < climbDur) {
+            float k = t / climbDur;
+            float ease = 1.0 - pow(1.0 - k, 2.0);
+            vec3 launch = vec3(org.x, 0.2, org.z);
+            p = mix(launch, org, ease) + position * (0.14 * (1.0 - k));
+            fade = 0.65 * (0.35 + 0.65 * k);
+          } else {
+            float age = t - climbDur;
+            float expand = 4.2 * (1.0 - exp(-age * 2.5)) * aMeta.y;
+            p = org + position * expand;
+            p.y -= 0.72 * age * age;
+            fade = smoothstep(0.0, 0.06, age) * pow(max(0.0, 1.0 - age / 3.2), 1.35);
+            fade *= 0.7 + 0.3 * sin(age * 24.0 + aMeta.w * 42.0);
+          }
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vLife = fade;
+          vShell = aMeta.x;
+          vMix = aMeta.w;
+          gl_PointSize = clamp((58.0 * (0.55 + fade * 0.65)) / max(1.0, -mv.z) * uPR, 1.6, 15.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vLife; varying float vShell; varying float vMix;
+        void main(){
+          if (vLife <= 0.005) discard;
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float core = exp(-d * d * 8.0);
+          float halo = exp(-d * 3.0) * 0.52;
+          float a = (core + halo) * vLife * (1.0 - smoothstep(0.82, 1.0, d));
+          vec3 gold = vec3(1.0, 0.85, 0.44);
+          vec3 ruby = vec3(1.0, 0.34, 0.48);
+          vec3 emerald = vec3(0.32, 0.96, 0.72);
+          vec3 sapphire = vec3(0.52, 0.84, 1.0);
+          vec3 violet = vec3(0.84, 0.56, 1.0);
+          vec3 shellCol = vShell < 0.5 ? mix(gold, ruby, step(0.6, vMix))
+                        : (vShell < 1.5 ? mix(emerald, gold, step(0.5, vMix))
+                        : (vShell < 2.5 ? mix(sapphire, gold, step(0.5, vMix))
+                        : (vShell < 3.5 ? mix(ruby, gold, step(0.45, vMix))
+                        : mix(violet, emerald, step(0.5, vMix)))));
+          vec3 col = mix(shellCol, vec3(1.0), core * 0.6);
+          gl_FragColor = vec4(col * a, a);
+        }`,
     });
-  }, [countPerBurst]);
+
+    return { geom: g, mat: m };
+  }, [count, perShell]);
 
   useEffect(() => {
     return () => {
-      bursts.forEach(({ g, m }) => {
-        g.dispose();
-        m.dispose();
-      });
+      geom.dispose();
+      mat.dispose();
     };
-  }, [bursts]);
+  }, [geom, mat]);
 
   useFrame((state) => {
     const now = state.clock.elapsedTime;
@@ -354,17 +396,53 @@ function MagicFireworks3D({
       prevNonceRef.current = burstNonce;
       burstClockRef.current = now;
     }
-    const elapsed = reducedMotion ? 10 : now - burstClockRef.current;
-    bursts.forEach(({ m }) => {
-      m.uniforms.uElapsed.value = elapsed;
-    });
+    if (reducedMotion || perShell <= 0) {
+      mat.uniforms.uAge.value = -1;
+      return;
+    }
+    const age = now - burstClockRef.current;
+    mat.uniforms.uAge.value = age >= 0 && age < 6.0 ? age : -1;
+    mat.uniforms.uPR.value = gl.getPixelRatio();
   });
 
-  if (reducedMotion || countPerBurst <= 0) return null;
+  if (reducedMotion || perShell <= 0) return null;
+  return <points geometry={geom} material={mat} renderOrder={15} frustumCulled={false} />;
+}
+
+/** 8 Gently Floating Golden Sky Lanterns */
+function FloatingLanterns3D({ reducedMotion }: { reducedMotion: boolean }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const anchors = useMemo(
+    () => [
+      [-5.2, 3.8, -6.5],
+      [-3.1, 4.9, -8.2],
+      [3.2, 4.3, -7.4],
+      [5.4, 3.5, -6.0],
+      [-6.5, 5.2, -9.5],
+      [6.2, 5.6, -9.8],
+      [-1.4, 5.8, -11.2],
+      [1.8, 5.4, -10.8],
+    ],
+    []
+  );
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    if (groupRef.current && !reducedMotion) {
+      groupRef.current.children.forEach((c, idx) => {
+        c.position.y = anchors[idx][1] + Math.sin(t * 0.8 + idx) * 0.35;
+        c.rotation.z = Math.sin(t * 0.6 + idx * 1.2) * 0.06;
+      });
+    }
+  });
+
   return (
-    <group>
-      {bursts.map((b, i) => (
-        <points key={i} geometry={b.g} material={b.m} frustumCulled={false} />
+    <group ref={groupRef}>
+      {anchors.map((a, idx) => (
+        <mesh key={idx} position={[a[0], a[1], a[2]]}>
+          <cylinderGeometry args={[0.14, 0.1, 0.3, 8]} />
+          <meshBasicMaterial color={idx % 2 === 0 ? "#ffd17c" : "#fb923c"} transparent opacity={0.85} />
+        </mesh>
       ))}
     </group>
   );
@@ -388,7 +466,7 @@ export default function CinematicVfxLayer3D({
   const fireflyRef = useRef<THREE.Points>(null);
 
   const fireflyGeom = useMemo(() => {
-    const count = tier === "high" ? 90 : tier === "medium" ? 55 : 25;
+    const count = tier === "high" ? 95 : tier === "medium" ? 55 : 25;
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -418,11 +496,10 @@ export default function CinematicVfxLayer3D({
 
   return (
     <group>
-      {/* Translucent Lunar Volumetric Cone */}
       {tier !== "low" && (
         <mesh position={[0, 5.8, -11]} rotation={[0.42, 0, 0]}>
           <coneGeometry args={[7.2, 19, 24, 1, true]} />
-          <meshBasicMaterial color={accentHex} transparent opacity={0.04} side={THREE.DoubleSide} depthWrite={false} />
+          <meshBasicMaterial color={accentHex} transparent opacity={0.045} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
       )}
 
@@ -443,15 +520,17 @@ export default function CinematicVfxLayer3D({
       <MagicFireworks3D
         burstNonce={burstNonce}
         reducedMotion={reducedMotion}
-        countPerBurst={tier === "high" ? 160 : tier === "medium" ? 95 : 0}
+        perShell={tier === "high" ? 72 : tier === "medium" ? 45 : 0}
       />
+
+      {tier !== "low" && <FloatingLanterns3D reducedMotion={reducedMotion} />}
 
       <points ref={fireflyRef} geometry={fireflyGeom}>
         <pointsMaterial
           color={accentHex}
           size={0.095}
           transparent
-          opacity={0.78}
+          opacity={0.8}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />

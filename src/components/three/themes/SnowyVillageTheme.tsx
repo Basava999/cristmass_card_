@@ -1,69 +1,93 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { HeroHolidayTree, MoonAndSleighBackdrop, type SceneThemeProps } from "./ThemeSharedProps";
 
-export default function SnowyVillageTheme({
-  treeLit,
-  introProgress,
-  onToggleTree,
-}: {
-  treeLit: boolean;
-  introProgress: number;
-  onToggleTree: () => void;
-}) {
-  const sleighRef = useRef<THREE.Group>(null);
-  const starRef = useRef<THREE.Mesh>(null);
+export default function SnowyVillageTheme({ treeLit, introProgress, onToggleTree }: SceneThemeProps) {
+  const { gl } = useThree();
 
-  // Subtle scattered starfield in upper dome
-  const starGeom = useMemo(() => {
+  // Warm snow-clearing light pool shader on village square
+  const snowPoolMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uTime: { value: 0 }, uLit: { value: 1 } },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: /* glsl */ `
+          uniform float uTime, uLit;
+          varying vec2 vUv;
+          void main(){
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r >= 1.0) discard;
+            float edge = smoothstep(1.0, 0.25, r);
+            float pool = exp(-r * r * 4.5) * (0.72 + 0.08 * sin(uTime * 2.0)) * mix(0.15, 1.0, uLit);
+            vec3 col = vec3(0.08, 0.14, 0.26) + vec3(1.0, 0.72, 0.34) * pool * 0.52;
+            gl_FragColor = vec4(col, edge * 0.65);
+          }`,
+      }),
+    []
+  );
+
+  // Rising chimney smoke puffs on chalet
+  const { smokeGeom, smokeMat } = useMemo(() => {
+    const count = 24;
     const g = new THREE.BufferGeometry();
-    const count = 420;
     const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const r = 42;
-      const th = Math.random() * Math.PI * 2;
-      const el = 0.08 + Math.random() * 1.25;
-      pos[i * 3] = Math.cos(el) * Math.sin(th) * r;
-      pos[i * 3 + 1] = Math.sin(el) * r;
-      pos[i * 3 + 2] = -Math.cos(el) * Math.cos(th) * r;
-    }
+    const seed = new Float32Array(count);
+    for (let i = 0; i < count; i++) seed[i] = i / count;
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    return g;
+    g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+
+    const m = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uPR: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute float aSeed; uniform float uTime, uPR; varying float vA;
+        void main(){
+          float cy = fract(aSeed + uTime * 0.16);
+          vec3 p = vec3(
+            0.8 + cy * 0.85 + sin(uTime * 1.2 + aSeed * 15.0) * 0.18,
+            2.9 + cy * 2.5,
+            sin(uTime * 0.9 + aSeed * 12.0) * 0.14
+          );
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vA = sin(cy * 3.14159) * (1.0 - cy) * 0.36;
+          gl_PointSize = clamp(((58.0 + cy * 95.0) / max(1.0, -mv.z)) * uPR, 3.0, 20.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vA;
+        void main(){
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float a = exp(-d * d * 2.4) * vA;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(0.84, 0.9, 0.98, a);
+        }`,
+    });
+    return { smokeGeom: g, smokeMat: m };
   }, []);
 
-  // Tree lights spiral coordinates
-  const lightPositions = useMemo(() => {
-    const arr: { pos: [number, number, number]; col: string }[] = [];
-    const cols = ["#fde68a", "#fb7185", "#4ade80", "#60a5fa", "#fffbeb"];
-    for (let i = 0; i < 48; i++) {
-      const t = i / 47;
-      const y = 0.7 + t * 3.1;
-      const r = 1.28 * (1 - t * 0.82);
-      const a = t * Math.PI * 2 * 5.2;
-      arr.push({
-        pos: [Math.cos(a) * r, y, Math.sin(a) * r],
-        col: cols[i % cols.length],
-      });
-    }
-    return arr;
-  }, []);
+  useEffect(() => {
+    return () => {
+      snowPoolMat.dispose();
+      smokeGeom.dispose();
+      smokeMat.dispose();
+    };
+  }, [snowPoolMat, smokeGeom, smokeMat]);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    if (starRef.current) {
-      starRef.current.rotation.y = t * 0.6;
-    }
-    if (sleighRef.current) {
-      // Crosses cleanly in front of the glowing Full Moon during the 5s intro, then arcs majestically overhead
-      const p = introProgress < 1 ? introProgress : ((t * 0.06) % 1);
-      const x = -12 + p * 24;
-      const y = 10.2 + Math.sin(p * Math.PI) * 2.4;
-      const z = -22;
-      sleighRef.current.position.set(x, y, z);
-      sleighRef.current.rotation.z = Math.cos(p * Math.PI) * 0.12;
-    }
+    snowPoolMat.uniforms.uTime.value = t;
+    snowPoolMat.uniforms.uLit.value = treeLit ? 1 : 0;
+    smokeMat.uniforms.uTime.value = t;
+    smokeMat.uniforms.uPR.value = gl.getPixelRatio();
   });
 
   return (
@@ -72,66 +96,28 @@ export default function SnowyVillageTheme({
       <fog attach="fog" args={["#0b1428", 12, 46]} />
 
       <ambientLight intensity={0.48} color="#9bc1ff" />
-      <hemisphereLight args={["#74a4ff", "#1c2840", 0.75]} />
+      <hemisphereLight args={["#74a4ff", "#1c2840", 0.78]} />
       <directionalLight position={[-6, 14, 8]} intensity={1.35} color="#dbeafe" />
 
-      {/* Stars & Full Moon */}
-      <points geometry={starGeom}>
-        <pointsMaterial color="#fff8e7" size={0.22} transparent opacity={0.9} depthWrite={false} />
-      </points>
-      <mesh position={[0, 11.4, -28]}>
-        <circleGeometry args={[3.4, 32]} />
-        <meshBasicMaterial color="#fff4d6" />
-      </mesh>
-      <mesh position={[0, 11.4, -28.2]}>
-        <circleGeometry args={[5.4, 32]} />
-        <meshBasicMaterial color="#fde68a" transparent opacity={0.14} />
-      </mesh>
+      <MoonAndSleighBackdrop introProgress={introProgress} moonColor="#fff4d6" haloColor="#fde68a" starCount={480} />
 
-      {/* Sleigh Crossing the Moon */}
-      <group ref={sleighRef} position={[-10, 10.5, -22]}>
-        <mesh>
-          <boxGeometry args={[1.35, 0.42, 0.55]} />
-          <meshStandardMaterial color="#991b1b" emissive="#450a0a" />
-        </mesh>
-        <mesh position={[0, -0.25, 0]}>
-          <boxGeometry args={[1.65, 0.08, 0.62]} />
-          <meshStandardMaterial color="#f5c451" metalness={0.9} roughness={0.2} />
-        </mesh>
-        <mesh position={[-0.1, 0.45, 0]}>
-          <sphereGeometry args={[0.22, 8, 8]} />
-          <meshStandardMaterial color="#dc2626" />
-        </mesh>
-        {[1.3, 2.2].map((rx, idx) => (
-          <group key={idx} position={[rx, 0.08, 0]}>
-            <mesh>
-              <capsuleGeometry args={[0.14, 0.35, 4, 8]} />
-              <meshStandardMaterial color="#6b3d24" />
-            </mesh>
-            {idx === 1 && (
-              <mesh position={[0.32, 0.14, 0]}>
-                <sphereGeometry args={[0.07, 8, 8]} />
-                <meshBasicMaterial color="#ff2d2d" />
-              </mesh>
-            )}
-          </group>
-        ))}
-      </group>
-
-      {/* Snowy Ground & Cobblestone Path */}
+      {/* Snowy Ground, Warm Clearing Pool & Cobblestone Path */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <circleGeometry args={[28, 48]} />
         <meshStandardMaterial color="#dce9f8" roughness={0.9} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1.9, 0.02, -0.7]} material={snowPoolMat}>
+        <circleGeometry args={[3.8, 32]} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 3]}>
         <planeGeometry args={[2.1, 14]} />
         <meshStandardMaterial color="#64748b" roughness={0.95} />
       </mesh>
 
-      {/* Village Cottages */}
+      {/* Cozy Village Chalets with Chimney Smoke */}
       {[
-        { pos: [-5.4, 0, -4.5] as [number, number, number], rot: 0.48 },
-        { pos: [4.9, 0, -4.2] as [number, number, number], rot: -0.42 },
+        { pos: [-5.4, 0, -4.5] as [number, number, number], rot: 0.48, hasSmoke: true },
+        { pos: [4.9, 0, -4.2] as [number, number, number], rot: -0.42, hasSmoke: false },
       ].map((c, idx) => (
         <group key={idx} position={c.pos} rotation={[0, c.rot, 0]}>
           <pointLight position={[0, 1.2, 2.0]} color="#ffaf4d" intensity={7} distance={8} />
@@ -143,6 +129,11 @@ export default function SnowyVillageTheme({
             <coneGeometry args={[2.35, 1.45, 4]} />
             <meshStandardMaterial color="#f0f7ff" roughness={0.85} />
           </mesh>
+          <mesh position={[0.8, 2.6, 0]}>
+            <boxGeometry args={[0.38, 0.9, 0.38]} />
+            <meshStandardMaterial color="#5c281b" roughness={0.9} />
+          </mesh>
+          {c.hasSmoke && <points geometry={smokeGeom} material={smokeMat} frustumCulled={false} />}
           <mesh position={[-0.6, 1.05, 1.12]}>
             <planeGeometry args={[0.55, 0.55]} />
             <meshBasicMaterial color="#ffd27d" />
@@ -154,10 +145,10 @@ export default function SnowyVillageTheme({
         </group>
       ))}
 
-      {/* Street Lantern Posts */}
+      {/* Street Lantern Posts with Halo */}
       {[-2.35, 2.35].map((lx, i) => (
         <group key={i} position={[lx, 0, 2.2]}>
-          <pointLight position={[0, 2.35, 0]} color="#ffc86b" intensity={5.5} distance={7} />
+          <pointLight position={[0, 2.35, 0]} color="#ffc86b" intensity={5.8} distance={7.5} />
           <mesh position={[0, 1.15, 0]}>
             <cylinderGeometry args={[0.055, 0.08, 2.3, 8]} />
             <meshStandardMaterial color="#1e293b" metalness={0.75} roughness={0.3} />
@@ -169,48 +160,7 @@ export default function SnowyVillageTheme({
         </group>
       ))}
 
-      {/* Interactive Hero Christmas Tree */}
-      <group
-        position={[-1.9, 0, -0.7]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleTree();
-        }}
-      >
-        {treeLit && <pointLight position={[0, 2.2, 1.2]} color="#ffbe55" intensity={14} distance={10} />}
-        <mesh position={[0, 0.45, 0]}>
-          <cylinderGeometry args={[0.18, 0.26, 0.9, 10]} />
-          <meshStandardMaterial color="#3b2316" roughness={0.9} />
-        </mesh>
-        {[0, 1, 2, 3, 4].map((tier) => (
-          <mesh key={tier} position={[0, 1.15 + tier * 0.62, 0]}>
-            <coneGeometry args={[1.42 - tier * 0.23, 1.08, 16]} />
-            <meshStandardMaterial color="#0b3b29" roughness={0.78} />
-          </mesh>
-        ))}
-        {/* Star topper */}
-        <mesh ref={starRef} position={[0, 4.32, 0]}>
-          <octahedronGeometry args={[0.24, 0]} />
-          <meshStandardMaterial
-            color="#fff3b8"
-            emissive="#fbbf24"
-            emissiveIntensity={treeLit ? 2.2 : 0.4}
-            metalness={0.7}
-            roughness={0.2}
-          />
-        </mesh>
-        {/* Fairy light bulbs */}
-        {lightPositions.map((lp, idx) => (
-          <mesh key={idx} position={lp.pos}>
-            <sphereGeometry args={[0.045, 6, 6]} />
-            <meshStandardMaterial
-              color={lp.col}
-              emissive={lp.col}
-              emissiveIntensity={treeLit ? 1.8 : 0.05}
-            />
-          </mesh>
-        ))}
-      </group>
+      <HeroHolidayTree treeLit={treeLit} onToggleTree={onToggleTree} />
     </group>
   );
 }

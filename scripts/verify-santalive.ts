@@ -11,6 +11,7 @@ import {
   verifyPassword,
 } from "../src/lib/security";
 import { buildClickableInvitationPdfBytes } from "../src/lib/card-export-kit";
+import { decodeStatelessCardToken, encodeStatelessCardToken } from "../src/lib/card-token";
 import { toDeterministicUuid } from "../src/lib/db/supabase-sync";
 import { buildStandaloneLiveCardHtml } from "../src/lib/export-live-html";
 import { getActiveStorageProvider } from "../src/lib/storage";
@@ -168,9 +169,19 @@ async function run() {
   assert.ok(exportedHtml.html.startsWith("<!DOCTYPE html>"), "Standalone HTML must start with DOCTYPE");
   assert.ok(exportedHtml.html.includes("Aurora") && exportedHtml.html.includes("</html>"), "Standalone HTML must render 3D aurora + closing tag");
   assert.ok(exportedHtml.filename.endsWith("-live-3d-card.html"), "Expected standalone HTML filename suffix");
-  console.log("✓ [8/8] Clickable WhatsApp Invitation PDF & Standalone Live 3D HTML export verified");
+  assert.ok(!exportedHtml.html.includes("esm.sh"), "Standalone HTML must contain zero external CDN scripts");
+  console.log("✓ [8/9] Clickable WhatsApp Invitation PDF & Zero-Dependency 3D HTML verified");
 
-    console.log("\nAll 8 verification checks passed cleanly!");
+  // 9. Stateless Card Token round-trip check
+  const token = encodeStatelessCardToken(samples[0].content, samples[0].theme, samples[0].plan);
+  assert.ok(token.length > 20 && !token.includes("+") && !token.includes("/"), "Token must be URL-safe Base64URL");
+  const decoded = decodeStatelessCardToken(token, samples[0].slug);
+  assert.ok(decoded !== null, "Stateless token must decode cleanly");
+  assert.equal(decoded?.content.title, samples[0].content.title);
+  assert.equal(decoded?.theme, samples[0].theme);
+  console.log("✓ [9/9] Stateless Vercel URL-safe card token round-trip verified");
+
+    console.log("\nAll 9 verification checks passed cleanly!");
   } finally {
     if (prevDb !== null) fs.writeFileSync(dbPath, prevDb, "utf8");
     else if (fs.existsSync(dbPath)) fs.rmSync(dbPath);

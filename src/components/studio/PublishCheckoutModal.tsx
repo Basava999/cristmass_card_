@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import QRCode from "qrcode";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   downloadClickableCardPdf,
   downloadLuxuryPosterPng,
   renderLuxuryInvitationCanvas,
   shareCardImageToWhatsApp,
 } from "@/lib/card-export-kit";
+import { encodeStatelessCardToken } from "@/lib/card-token";
 import type { CardContent, PlanConfig, PlanId, UserRecord } from "@/lib/types";
 
 interface OrderPreview {
@@ -77,7 +78,11 @@ export default function PublishCheckoutModal({
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const fullUrl = publishedCard ? `${origin}/c/${publishedCard.slug}` : "";
+  const statelessToken = useMemo(
+    () => encodeStatelessCardToken(content, content.theme, selectedPlan),
+    [content, selectedPlan]
+  );
+  const fullUrl = publishedCard ? `${origin}/c/${publishedCard.slug}?t=${statelessToken}` : "";
 
   useEffect(() => {
     if (!fullUrl) return;
@@ -457,7 +462,7 @@ export default function PublishCheckoutModal({
               </div>
               <div className="flex flex-1 flex-col gap-2">
                 <Link
-                  href={`/c/${publishedCard.slug}`}
+                  href={publishedCard ? `/c/${publishedCard.slug}?t=${statelessToken}` : "/"}
                   target="_blank"
                   className="rounded-full border border-amber-300/50 bg-amber-300/15 py-2 text-xs font-semibold text-amber-100"
                 >

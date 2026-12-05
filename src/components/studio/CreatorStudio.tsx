@@ -68,6 +68,7 @@ export default function CreatorStudio({
   });
 
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [password, setPassword] = useState("");
   const [aiTone, setAiTone] = useState<"funny" | "emotional" | "formal" | "magical">("magical");
   const [aiLang, setAiLang] = useState<"English" | "Hindi" | "Kannada" | "Tamil" | "Telugu">("English");
@@ -233,11 +234,36 @@ export default function CreatorStudio({
 
       {/* Split Editor + Real-Time 3D Preview */}
       <div className="grid flex-1 lg:grid-cols-12 lg:overflow-hidden">
-        {/* Left Editor Panel */}
-        <section className={`space-y-5 overflow-y-auto border-white/10 p-4 sm:p-6 lg:col-span-5 lg:border-r ${mobileTab === "preview" ? "hidden lg:block" : "block"}`}>
+        {/* Left Guided 4-Step Wizard Panel */}
+        <section className={`flex flex-col justify-between overflow-y-auto border-white/10 p-4 sm:p-6 lg:col-span-5 lg:border-r ${mobileTab === "preview" ? "hidden lg:flex" : "flex"}`}>
+          <div className="space-y-5">
+            {/* Step Progress Tabs */}
+            <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-white/12 bg-black/40 p-1.5">
+              {[
+                { id: 1 as const, label: "1. Theme" },
+                { id: 2 as const, label: "2. Wish" },
+                { id: 3 as const, label: "3. Map & Media" },
+                { id: 4 as const, label: "4. Preview & PDF" },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setWizardStep(st.id)}
+                  className={`rounded-xl py-2 text-[11px] font-semibold transition ${
+                    wizardStep === st.id
+                      ? "bg-amber-300 text-slate-950 shadow"
+                      : "text-white/70 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+
           {/* 1. Occasion & Scene Theme */}
+          {wizardStep === 1 && (
           <div className="space-y-3">
-            <h2 className="font-serif text-xl font-bold text-white">1. Occasion &amp; 3D Scene Theme</h2>
+            <h2 className="font-serif text-xl font-bold text-white">1. Choose Occasion &amp; 3D World</h2>
             <select
               value={content.occasion}
               onChange={(e) => {
@@ -281,10 +307,19 @@ export default function CreatorStudio({
                 );
               })}
             </div>
+            <button
+              type="button"
+              onClick={() => setWizardStep(2)}
+              className="w-full rounded-full bg-amber-300/20 border border-amber-300/45 py-2.5 text-xs font-semibold text-amber-100 hover:bg-amber-300/30"
+            >
+              Next: Add Names &amp; Personal Wish →
+            </button>
           </div>
+          )}
 
           {/* 2. Names, Title & Rich Text Message + AI Writer */}
-          <div className="space-y-3 border-t border-white/10 pt-4">
+          {wizardStep === 2 && (
+          <div className="space-y-3">
             <h2 className="font-serif text-xl font-bold text-white">2. Personal Message &amp; AI Writer</h2>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <input
@@ -360,10 +395,29 @@ export default function CreatorStudio({
               onChange={(e) => updatePlainAndHtml(e.target.value)}
               className="w-full rounded-xl border border-white/15 bg-black/40 p-3 text-xs leading-relaxed text-white"
             />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setWizardStep(1)}
+                className="flex-1 rounded-full border border-white/15 py-2.5 text-xs text-white/80 hover:bg-white/10"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setWizardStep(3)}
+                className="flex-[2] rounded-full bg-amber-300/20 border border-amber-300/45 py-2.5 text-xs font-semibold text-amber-100 hover:bg-amber-300/30"
+              >
+                Next: Music, Venue &amp; Gift →
+              </button>
+            </div>
           </div>
+          )}
 
-          {/* 3. Music, 30s Voice Note & Photo Ornaments */}
-          <div className="space-y-3 border-t border-white/10 pt-4">
+          {/* 3 & 4. Music, 30s Voice Note, Map, Surprise & Gift */}
+          {wizardStep === 3 && (
+          <>
+          <div className="space-y-3">
             <h2 className="font-serif text-xl font-bold text-white">3. Music, Santa Voice &amp; Ornaments</h2>
             <div className="flex items-center gap-2">
               <select
@@ -524,33 +578,77 @@ export default function CreatorStudio({
               </div>
             )}
 
-            {/* Business Custom Brand field */}
-            <input
-              type="text"
-              value={content.customBrandName || ""}
-              onChange={(e) => setContent((p) => ({ ...p, customBrandName: e.target.value }))}
-              placeholder="Business Plan: Custom Brand / Shop Name (optional)"
-              className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
-            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setWizardStep(2)}
+                className="flex-1 rounded-full border border-white/15 py-2.5 text-xs text-white/80 hover:bg-white/10"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setWizardStep(4)}
+                className="flex-[2] rounded-full bg-amber-300/20 border border-amber-300/45 py-2.5 text-xs font-semibold text-amber-100 hover:bg-amber-300/30"
+              >
+                Next: Preview Live 3D &amp; Download PDF/HTML →
+              </button>
+            </div>
+          </div>
+          </>
+          )}
 
-            {/* Preview-First Sticky Action Bar */}
-            <div className="sticky bottom-0 z-10 -mx-4 border-t border-white/15 bg-[#090812]/95 p-3 backdrop-blur-md sm:-mx-6 sm:px-6">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFullPreviewOpen(true)}
-                  className="min-h-11 rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 text-xs font-bold text-slate-950 shadow-lg hover:brightness-105"
-                >
-                  Preview Full Live 3D Card ✦
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPublishOpen(true)}
-                  className="min-h-11 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/25"
-                >
-                  Confirm &amp; Download →
-                </button>
-              </div>
+          {/* 4. Final Preview & Download */}
+          {wizardStep === 4 && (
+          <div className="space-y-4">
+            <h2 className="font-serif text-xl font-bold text-white">4. Preview First, Then Download Card</h2>
+            <p className="text-xs leading-relaxed text-white/75">
+              Watch your exact Royal Wax-Seal Envelope, GLSL Aurora, Star-Written Title, Fireworks &amp; Santa Voice in full-screen before downloading your Clickable WhatsApp PDF + Live 3D HTML file.
+            </p>
+            <div className="rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4 space-y-3">
+              <button
+                type="button"
+                onClick={() => setFullPreviewOpen(true)}
+                className="min-h-12 w-full rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 text-xs font-extrabold text-slate-950 shadow-lg hover:brightness-105"
+              >
+                Step 1: Watch Full Live 3D Card Preview ✦
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublishOpen(true)}
+                className="min-h-12 w-full rounded-full border border-emerald-400/50 bg-emerald-500/20 text-xs font-bold text-emerald-100 hover:bg-emerald-500/30"
+              >
+                Step 2: I&apos;m Happy — Get Clickable PDF &amp; 3D HTML →
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWizardStep(3)}
+              className="w-full rounded-full border border-white/15 py-2 text-xs text-white/75 hover:bg-white/10"
+            >
+              ← Back to Music &amp; Location
+            </button>
+          </div>
+          )}
+          </div>
+
+          {/* Preview-First Sticky Action Bar */}
+          <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-white/15 bg-[#090812]/95 p-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setFullPreviewOpen(true)}
+                className="min-h-11 rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 text-xs font-bold text-slate-950 shadow-lg hover:brightness-105"
+              >
+                Preview Full Live 3D ✦
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublishOpen(true)}
+                className="min-h-11 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/25"
+              >
+                Approve &amp; Get PDF/HTML →
+              </button>
             </div>
           </div>
         </section>

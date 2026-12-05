@@ -20,7 +20,7 @@ export default function RoyalEnvelopeGate({
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
     const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
-    setTilt({ rx: -ny * 11, ry: nx * 13 });
+    setTilt({ rx: -ny * 12, ry: nx * 14 });
   };
 
   const triggerUnseal = () => {
@@ -28,7 +28,7 @@ export default function RoyalEnvelopeGate({
     setUnsealing(true);
     setTimeout(() => {
       onOpen();
-    }, 820);
+    }, 840);
   };
 
   return (
@@ -38,9 +38,9 @@ export default function RoyalEnvelopeGate({
         background: `radial-gradient(circle at 50% 35%, ${theme.skyBottom}d9 0%, ${theme.skyTop}f2 65%, #040308 100%)`,
       }}
     >
-      {/* Floating ambient gold dust */}
+      {/* Ambient Floating Gold Dust */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-        {Array.from({ length: 22 }).map((_, i) => (
+        {Array.from({ length: 24 }).map((_, i) => (
           <span
             key={i}
             className="absolute rounded-full"
@@ -63,10 +63,10 @@ export default function RoyalEnvelopeGate({
         onPointerMove={handleMove}
         onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
         className="relative w-full max-w-md"
-        style={{ perspective: "1200px" }}
+        style={{ perspective: "1300px" }}
       >
         <div
-          className={`relative overflow-hidden rounded-[32px] border border-amber-300/45 p-[10px] shadow-[0_36px_110px_rgba(0,0,0,0.88),0_0_60px_rgba(251,191,36,0.16)] transition-all duration-700 ${
+          className={`relative overflow-hidden rounded-[32px] border border-amber-300/50 p-[10px] shadow-[0_36px_110px_rgba(0,0,0,0.88),0_0_65px_rgba(251,191,36,0.2)] transition-all duration-700 ${
             unsealing ? "scale-105 opacity-0" : "scale-100 opacity-100"
           }`}
           style={{
@@ -75,26 +75,33 @@ export default function RoyalEnvelopeGate({
             background: `linear-gradient(155deg, ${theme.skyBottom} 0%, #140915 55%, #08070f 100%)`,
           }}
         >
+          {/* Triangular 3D Folding Top Flap */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 transition-all duration-700"
+            style={{
+              clipPath: "polygon(0 0, 100% 0, 50% 94%)",
+              background: `linear-gradient(180deg, ${theme.skyBottom}ee 0%, rgba(12,16,38,0.92) 100%)`,
+              borderTop: "2px solid rgba(253, 230, 138, 0.45)",
+              transformOrigin: "top center",
+              transform: unsealing ? "rotateX(-176deg)" : "rotateX(0deg)",
+              opacity: unsealing ? 0.15 : 0.92,
+            }}
+          />
+
           {/* Inner Couture Gold-Foil Border */}
-          <div className="relative rounded-[24px] border border-amber-200/35 px-6 py-8 text-center sm:px-8 sm:py-10">
-            {/* Corner filigree diamonds */}
+          <div
+            className="relative z-20 rounded-[24px] border border-amber-200/35 px-6 pb-8 pt-14 text-center transition-transform duration-700 sm:px-8 sm:pb-10"
+            style={{
+              transform: unsealing ? "translateY(-24px) scale(1.03)" : "translateY(0px)",
+            }}
+          >
             <span className="absolute left-3 top-3 text-xs text-amber-300/75" aria-hidden>✦</span>
             <span className="absolute right-3 top-3 text-xs text-amber-300/75" aria-hidden>✦</span>
             <span className="absolute bottom-3 left-3 text-xs text-amber-300/75" aria-hidden>✦</span>
             <span className="absolute bottom-3 right-3 text-xs text-amber-300/75" aria-hidden>✦</span>
 
-            {/* Animated Top Flap */}
-            <div
-              className="pointer-events-none mx-auto mb-5 flex h-10 w-36 items-center justify-center rounded-full border border-amber-300/40 bg-amber-300/10 text-[10px] font-semibold uppercase tracking-[0.28em] text-amber-200 transition-transform duration-700"
-              style={{
-                transformOrigin: "top center",
-                transform: unsealing ? "rotateX(160deg) translateY(-10px)" : "rotateX(0deg)",
-              }}
-            >
-              Royal 3D Invite
-            </div>
-
-            <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-amber-200/85">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-amber-200/90">
               Exclusively For {card.content.recipientName}
             </p>
 
@@ -102,7 +109,9 @@ export default function RoyalEnvelopeGate({
               {card.content.title}
             </h1>
 
-            <p className="mt-2.5 text-xs text-white/70">
+            <div className="mx-auto my-4 h-px w-20 bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
+
+            <p className="text-xs text-white/75">
               Sent with warmth by{" "}
               <strong className="font-semibold text-amber-200">{card.content.senderName}</strong>
             </p>
@@ -129,7 +138,7 @@ export default function RoyalEnvelopeGate({
             </div>
 
             <p className="mt-4 text-[11px] text-white/55">
-              Includes 3D Santa · Aurora Fireworks · Music · Live Scroll
+              Includes 3D Sky &amp; Aurora · Fireworks · Music · Live Scroll
             </p>
           </div>
         </div>

@@ -1,14 +1,35 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import RecipientExperience from "@/components/recipient/RecipientExperience";
+import { decodeStatelessCardToken } from "@/lib/card-token";
 import { dbStore } from "@/lib/db/store";
 import { fetchSupabaseCardBySlug } from "@/lib/db/supabase-sync";
+import { sanitizeRichMessageHtml } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+async function resolveCard(slug: string, tokenParam?: string) {
+  const fromDb = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
+  if (fromDb) return fromDb;
+  const rawToken = tokenParam || (slug.startsWith("tk_") ? slug.slice(3) : "");
+  const decoded = rawToken ? decodeStatelessCardToken(rawToken, slug) : null;
+  if (!decoded) return null;
+  const san = sanitizeRichMessageHtml(decoded.content.messageHtml);
+  decoded.content.messageHtml = san.html;
+  decoded.content.messagePlain = san.plain;
+  return decoded;
+}
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ t?: string }>;
+}): Promise<Metadata> {
   const { slug } = await params;
-  const card = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
+  const { t } = await searchParams;
+  const card = await resolveCard(slug, t);
   if (!card || card.status !== "published") {
     return { title: "Card Not Found — SantaLive" };
   }
@@ -18,7 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     description: `For ${card.content.recipientName} from ${card.content.senderName}. Tap to open your live 3D Santa experience.`,
     openGraph: {
       title: card.content.title,
-      description: `From ${card.content.senderName} · Tap to enter the 3D Christmas experience`,
+      description: `From ${card.content.senderName} · Tap to enter the 3D celebration`,
       images: [{ url: ogUrl, width: 1200, height: 630, alt: card.content.title }],
     },
     twitter: {
@@ -30,9 +51,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function RecipientCardPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function RecipientCardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ t?: string }>;
+}) {
   const { slug } = await params;
-  const card = dbStore.getCardBySlug(slug) || (await fetchSupabaseCardBySlug(slug));
+  const { t } = await searchParams;
+  const card = await resolveCard(slug, t);
 
   if (!card || card.status === "removed" || card.status === "reported" || card.status === "expired" || new Date(card.expiresAt).getTime() <= Date.now()) {
     return (

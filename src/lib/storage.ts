@@ -149,6 +149,17 @@ export async function uploadMediaAsset(opts: {
     }
   }
 
+  if (process.env.VERCEL) {
+    if (opts.bytes.byteLength <= 450 * 1024) {
+      return {
+        url: `data:${opts.contentType};base64,${opts.bytes.toString("base64")}`,
+        storageKey,
+        provider: "local-disk",
+      };
+    }
+    throw new Error("Configure Supabase Storage or Cloudflare R2 env vars for uploads > 450 KB on Vercel");
+  }
+
   const dir = path.join(process.cwd(), "public", "uploads");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, opts.fileName), opts.bytes);

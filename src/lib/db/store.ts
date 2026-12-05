@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DEFAULT_PLANS } from "../plans";
 import { createSampleCards } from "../sample-cards";
@@ -39,8 +40,11 @@ export interface LocalDbShape {
   reports: AbuseReportRecord[];
 }
 
-const DB_DIR = path.join(process.cwd(), ".data");
+const DB_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), "santalive-data")
+  : path.join(process.cwd(), ".data");
 const DB_FILE = path.join(DB_DIR, "santalive-db.json");
+let memoryDb: LocalDbShape | null = null;
 
 function seedDb(): LocalDbShape {
   const now = new Date().toISOString();
@@ -99,17 +103,18 @@ function seedDb(): LocalDbShape {
 }
 
 function readLocalDb(): LocalDbShape {
-  fs.mkdirSync(DB_DIR, { recursive: true });
-  if (!fs.existsSync(DB_FILE)) {
-    const initial = seedDb();
-    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
-    return initial;
-  }
   try {
+    fs.mkdirSync(DB_DIR, { recursive: true });
+    if (!fs.existsSync(DB_FILE)) {
+      const initial = memoryDb ?? seedDb();
+      memoryDb = initial;
+      fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
+      return initial;
+    }
     const raw = fs.readFileSync(DB_FILE, "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalDbShape>;
     const seeded = seedDb();
-    return {
+    const hydrated: LocalDbShape = {
       users: parsed.users ?? seeded.users,
       cards: parsed.cards ?? seeded.cards,
       rsvps: parsed.rsvps ?? seeded.rsvps,
@@ -120,16 +125,22 @@ function readLocalDb(): LocalDbShape {
       analytics: parsed.analytics ?? [],
       reports: parsed.reports ?? [],
     };
+    memoryDb = hydrated;
+    return hydrated;
   } catch {
-    const fallback = seedDb();
-    fs.writeFileSync(DB_FILE, JSON.stringify(fallback, null, 2), "utf8");
-    return fallback;
+    if (!memoryDb) memoryDb = seedDb();
+    return memoryDb;
   }
 }
 
 function writeLocalDb(db: LocalDbShape) {
-  fs.mkdirSync(DB_DIR, { recursive: true });
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf8");
+  memoryDb = db;
+  try {
+    fs.mkdirSync(DB_DIR, { recursive: true });
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf8");
+  } catch {
+    // Vercel read-only / ephemeral fallback stays safe in memoryDb
+  }
 }
 
 export { getSupabaseAdmin };

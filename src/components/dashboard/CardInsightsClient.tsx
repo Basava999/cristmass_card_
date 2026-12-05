@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { downloadClickableCardPdf, downloadLuxuryPosterPng } from "@/lib/card-export-kit";
 import type { AnalyticsEventRecord, CardRecord, ReplyRecord, RsvpRecord } from "@/lib/types";
 import StoryVideoExporter from "./StoryVideoExporter";
 
@@ -24,6 +25,7 @@ export default function CardInsightsClient({
   const [dressCode, setDressCode] = useState(initialCard.content.dressCode || "");
   const [rsvpEnabled, setRsvpEnabled] = useState(initialCard.content.rsvpEnabled);
   const [saving, setSaving] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
 
   const yesCount = rsvps.filter((r) => r.status === "yes").reduce((sum, r) => sum + r.attendeeCount, 0);
@@ -99,7 +101,43 @@ export default function CardInsightsClient({
             </Link>
             <h1 className="font-serif text-2xl font-bold">{card.content.title}</h1>
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={async () => {
+                setExportBusy(true);
+                try {
+                  await downloadClickableCardPdf(card.content, `${window.location.origin}/c/${card.slug}`, card.slug);
+                } finally {
+                  setExportBusy(false);
+                }
+              }}
+              className="rounded-full border border-amber-300/45 bg-amber-300/15 px-3.5 py-2 font-semibold text-amber-100 hover:bg-amber-300/25 disabled:opacity-60"
+            >
+              📄 Clickable PDF
+            </button>
+            <a
+              href={`/api/cards/${card.slug}/export-html`}
+              className="rounded-full border border-indigo-300/45 bg-indigo-500/20 px-3.5 py-2 font-semibold text-indigo-100 hover:bg-indigo-500/30"
+            >
+              ✨ Live 3D .html
+            </a>
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={async () => {
+                setExportBusy(true);
+                try {
+                  await downloadLuxuryPosterPng(card.content, `${window.location.origin}/c/${card.slug}`, card.slug);
+                } finally {
+                  setExportBusy(false);
+                }
+              }}
+              className="rounded-full border border-white/20 px-3.5 py-2 font-medium text-white hover:bg-white/10"
+            >
+              🖼️ Poster PNG
+            </button>
             <Link
               href={`/c/${card.slug}`}
               target="_blank"

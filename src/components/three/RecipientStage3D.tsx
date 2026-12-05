@@ -7,7 +7,9 @@ import gsap from "gsap";
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import type { QualityTier } from "@/lib/quality";
+import { SCENE_THEMES } from "@/lib/themes";
 import type { MediaAssetItem, OccasionId, ThemeId } from "@/lib/types";
+import CinematicVfxLayer3D from "./CinematicVfxLayer3D";
 import FestivalAccent3D from "./FestivalAccent3D";
 import InteractiveGiftBox3D from "./InteractiveGiftBox3D";
 import PhotoOrnaments3D from "./PhotoOrnaments3D";
@@ -150,6 +152,8 @@ function CameraDirector({
 export default function RecipientStage3D({
   theme,
   occasion,
+  headline = "",
+  burstNonce = 0,
   tier,
   pose,
   treeLit,
@@ -169,6 +173,8 @@ export default function RecipientStage3D({
 }: {
   theme: ThemeId;
   occasion?: OccasionId;
+  headline?: string;
+  burstNonce?: number;
   tier: Exclude<QualityTier, "fallback2d">;
   pose: SantaPose;
   treeLit: boolean;
@@ -258,13 +264,20 @@ export default function RecipientStage3D({
           )}
           <SantaCharacter pose={pose} position={[0, 0, 1.35]} onTapSanta={onTapSanta} />
           <FestivalAccent3D occasion={occasion} />
+          <CinematicVfxLayer3D
+            headline={headline}
+            accentHex={SCENE_THEMES[theme]?.accentHex || "#fde68a"}
+            tier={tier}
+            reducedMotion={reducedMotion}
+            burstNonce={burstNonce}
+          />
           <PhotoOrnaments3D media={media} treePos={[-1.9, 0, -0.7]} onSelect={onSelectPhoto} />
           <InteractiveGiftBox3D position={[1.45, 0.28, 1.15]} opened={giftOpened} onOpen={onOpenGift} />
           <SnowfallParticles count={snowCount} shakeRef={shakeRef} reducedMotion={reducedMotion} />
 
           {tier !== "low" && !reducedMotion && (
             <EffectComposer multisampling={0}>
-              <Bloom intensity={0.48} luminanceThreshold={0.78} mipmapBlur />
+              <Bloom intensity={0.68} luminanceThreshold={0.72} mipmapBlur />
               <Vignette eskil={false} offset={0.18} darkness={0.55} />
             </EffectComposer>
           )}

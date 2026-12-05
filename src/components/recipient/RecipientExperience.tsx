@@ -18,6 +18,7 @@ import type { SantaPose } from "../three/SantaCharacter";
 import FallbackParallaxScene from "../three/FallbackParallaxScene";
 import EventRsvpDrawer from "./EventRsvpDrawer";
 import MagicalScrollOverlay from "./MagicalScrollOverlay";
+import RoyalEnvelopeGate from "./RoyalEnvelopeGate";
 import SurpriseUnlockModal from "./SurpriseUnlockModal";
 
 const RecipientStage3D = dynamic(() => import("../three/RecipientStage3D"), {
@@ -29,10 +30,12 @@ export default function RecipientExperience({
   card,
   plan,
   requiresPassword,
+  previewControls,
 }: {
   card: CardRecord;
   plan: PlanConfig;
   requiresPassword: boolean;
+  previewControls?: { onEdit: () => void; onApprove: () => void };
 }) {
   const [lockedByPassword, setLockedByPassword] = useState(requiresPassword);
   const [pwInput, setPwInput] = useState("");
@@ -43,6 +46,7 @@ export default function RecipientExperience({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [started, setStarted] = useState(false);
   const [introDone, setIntroDone] = useState(false);
+  const [burstNonce, setBurstNonce] = useState(0);
   const [pose, setPose] = useState<SantaPose>("wave");
   const [showScroll, setShowScroll] = useState(false);
   const [treeLit, setTreeLit] = useState(true);
@@ -86,6 +90,7 @@ export default function RecipientExperience({
   const beginExperience = () => {
     setStarted(true);
     setPose("wave");
+    setBurstNonce((n) => n + 1);
     playSleighBellsIntro();
     if (plan.allowsVoiceAndMusic) {
       startBackgroundMusic(activeCard.content.musicTrack);
@@ -94,6 +99,7 @@ export default function RecipientExperience({
 
   const handleIntroComplete = useCallback(() => {
     setIntroDone(true);
+    setBurstNonce((n) => n + 1);
     setPose("reading_scroll");
     setShowScroll(true);
     const text = activeCard.content.voiceCaptions || activeCard.content.messagePlain;
@@ -207,6 +213,8 @@ export default function RecipientExperience({
         <RecipientStage3D
           theme={activeCard.theme}
           occasion={activeCard.content.occasion}
+          headline={activeCard.content.title}
+          burstNonce={burstNonce}
           tier={tier}
           pose={pose}
           treeLit={treeLit}
@@ -269,28 +277,29 @@ export default function RecipientExperience({
         </div>
       </div>
 
-      {/* WhatsApp / Instagram In-App Browser One-Tap Audio & Intro Gate */}
-      {!started && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl border border-amber-300/35 bg-[#0e0b16]/92 p-7 text-center shadow-2xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-amber-300">
-              For {activeCard.content.recipientName}
-            </p>
-            <h1 className="mt-2 font-serif text-3xl font-bold text-white">{activeCard.content.title}</h1>
-            <p className="mt-2 text-xs text-white/70">
-              From <strong className="text-amber-200">{activeCard.content.senderName}</strong>
-            </p>
-            <button
-              type="button"
-              onClick={beginExperience}
-              className="mt-6 min-h-12 w-full rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-[0_0_40px_rgba(251,191,36,0.5)] transition hover:scale-[1.02] active:scale-95"
-            >
-              Tap to Unwrap &amp; Play Sound ✦
-            </button>
-            <p className="mt-3 text-[11px] text-white/50">Works inside WhatsApp &amp; Instagram browsers</p>
-          </div>
+      {/* Preview Banner when Launched from Creator Studio */}
+      {previewControls && (
+        <div className="pointer-events-auto fixed inset-x-3 top-3 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-full border border-amber-300/50 bg-[#0d0a16]/92 px-3 py-2 shadow-2xl backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={previewControls.onEdit}
+            className="rounded-full border border-white/20 px-4 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+          >
+            ← Back to Edit
+          </button>
+          <span className="hidden text-[11px] font-medium text-amber-200 sm:inline">Live 3D Preview</span>
+          <button
+            type="button"
+            onClick={previewControls.onApprove}
+            className="rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 shadow-md hover:brightness-105"
+          >
+            ✓ Looks Great — Download PDF / HTML →
+          </button>
         </div>
       )}
+
+      {/* Luxury 3D Velvet & Gold Wax-Seal Envelope Gate */}
+      {!started && <RoyalEnvelopeGate card={activeCard} onOpen={beginExperience} />}
 
       {/* Magical Scroll Reveal Overlay */}
       {started && showScroll && (
@@ -315,6 +324,16 @@ export default function RecipientExperience({
             className="pointer-events-auto min-h-11 rounded-full border border-amber-300/40 bg-black/60 px-4 text-xs font-medium text-amber-100 backdrop-blur-md hover:bg-amber-300/20"
           >
             📜 {showScroll ? "Hide Scroll" : "Read Scroll"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBurstNonce((n) => n + 1);
+              playSparkleChime();
+            }}
+            className="pointer-events-auto min-h-11 rounded-full border border-rose-300/40 bg-black/60 px-4 text-xs font-medium text-rose-100 backdrop-blur-md hover:bg-rose-400/20"
+          >
+            ✨ Fireworks
           </button>
           <button
             type="button"

@@ -5,13 +5,17 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { playSparkleChime, startBackgroundMusic, stopBackgroundMusic } from "@/lib/audio-engine";
 import { OCCASIONS, SCENE_THEMES } from "@/lib/themes";
-import type { CardContent, MediaAssetItem, MusicTrackId, OccasionId, PlanConfig, PlanId, SurpriseMode, ThemeId } from "@/lib/types";
+import type { CardContent, CardRecord, MediaAssetItem, MusicTrackId, OccasionId, PlanConfig, PlanId, SurpriseMode, ThemeId } from "@/lib/types";
 import LocationPicker from "./LocationPicker";
 import PublishCheckoutModal from "./PublishCheckoutModal";
 
 const RecipientStage3D = dynamic(() => import("../three/RecipientStage3D"), {
   ssr: false,
   loading: () => <div className="flex h-full w-full items-center justify-center bg-[#060b18] text-xs text-white/60">Loading 3D preview…</div>,
+});
+const RecipientExperience = dynamic(() => import("../recipient/RecipientExperience"), {
+  ssr: false,
+  loading: () => <div className="flex h-full w-full items-center justify-center bg-[#060b18] text-sm text-amber-200">Preparing full 3D Royal Envelope…</div>,
 });
 
 const MUSIC_OPTIONS: { id: MusicTrackId; label: string }[] = [
@@ -71,6 +75,7 @@ export default function CreatorStudio({
   const [recording, setRecording] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [fullPreviewOpen, setFullPreviewOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
 
   const [treeLit, setTreeLit] = useState(true);
@@ -211,10 +216,17 @@ export default function CreatorStudio({
           </div>
           <button
             type="button"
+            onClick={() => setFullPreviewOpen(true)}
+            className="rounded-full border border-amber-300/60 bg-amber-300/15 px-3.5 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-300/25"
+          >
+            Preview Full 3D ✦
+          </button>
+          <button
+            type="button"
             onClick={() => setPublishOpen(true)}
             className="rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg hover:brightness-105"
           >
-            Publish &amp; Share →
+            Approve &amp; Get PDF/HTML →
           </button>
         </div>
       </header>
@@ -520,6 +532,26 @@ export default function CreatorStudio({
               placeholder="Business Plan: Custom Brand / Shop Name (optional)"
               className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
             />
+
+            {/* Preview-First Sticky Action Bar */}
+            <div className="sticky bottom-0 z-10 -mx-4 border-t border-white/15 bg-[#090812]/95 p-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFullPreviewOpen(true)}
+                  className="min-h-11 rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 text-xs font-bold text-slate-950 shadow-lg hover:brightness-105"
+                >
+                  Preview Full Live 3D Card ✦
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPublishOpen(true)}
+                  className="min-h-11 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/25"
+                >
+                  Confirm &amp; Download →
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -532,6 +564,7 @@ export default function CreatorStudio({
           <RecipientStage3D
             theme={content.theme}
             occasion={content.occasion}
+            headline={content.title}
             tier="medium"
             pose="wave"
             treeLit={treeLit}
@@ -566,6 +599,38 @@ export default function CreatorStudio({
           </div>
         </section>
       </div>
+
+      {fullPreviewOpen && (
+        <div className="fixed inset-0 z-50 bg-[#060914]">
+          <RecipientExperience
+            card={
+              {
+                id: "studio-preview",
+                ownerId: "studio-preview",
+                slug: "preview",
+                theme: content.theme,
+                plan: initialPlan,
+                status: "published",
+                passwordHash: null,
+                content,
+                expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+                viewsCount: 0,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              } satisfies CardRecord
+            }
+            plan={plans[initialPlan] || plans.premium}
+            requiresPassword={false}
+            previewControls={{
+              onEdit: () => setFullPreviewOpen(false),
+              onApprove: () => {
+                setFullPreviewOpen(false);
+                setPublishOpen(true);
+              },
+            }}
+          />
+        </div>
+      )}
 
       {publishOpen && (
         <PublishCheckoutModal

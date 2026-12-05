@@ -1,0 +1,139 @@
+"use client";
+
+import { useState } from "react";
+import { SCENE_THEMES } from "@/lib/themes";
+import type { CardRecord } from "@/lib/types";
+
+export default function RoyalEnvelopeGate({
+  card,
+  onOpen,
+}: {
+  card: CardRecord;
+  onOpen: () => void;
+}) {
+  const theme = SCENE_THEMES[card.theme] || SCENE_THEMES["snowy-village"];
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [unsealing, setUnsealing] = useState(false);
+
+  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || unsealing) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+    const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+    setTilt({ rx: -ny * 11, ry: nx * 13 });
+  };
+
+  const triggerUnseal = () => {
+    if (unsealing) return;
+    setUnsealing(true);
+    setTimeout(() => {
+      onOpen();
+    }, 820);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-30 flex items-center justify-center overflow-hidden p-4 backdrop-blur-md"
+      style={{
+        background: `radial-gradient(circle at 50% 35%, ${theme.skyBottom}d9 0%, ${theme.skyTop}f2 65%, #040308 100%)`,
+      }}
+    >
+      {/* Floating ambient gold dust */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        {Array.from({ length: 22 }).map((_, i) => (
+          <span
+            key={i}
+            className="absolute rounded-full"
+            style={{
+              width: `${2 + (i % 3) * 1.5}px`,
+              height: `${2 + (i % 3) * 1.5}px`,
+              background: i % 2 === 0 ? "#fde68a" : theme.accentHex,
+              left: `${(i * 17 + 5) % 96}%`,
+              top: `${(i * 23 + 9) % 92}%`,
+              opacity: 0.45 + (i % 4) * 0.12,
+              boxShadow: `0 0 10px ${theme.accentHex}`,
+              animation: `snowDrift2D ${6 + (i % 5) * 1.3}s linear ${(i * 0.35) % 4}s infinite`,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* 3D Perspective Royal Velvet Envelope */}
+      <div
+        onPointerMove={handleMove}
+        onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
+        className="relative w-full max-w-md"
+        style={{ perspective: "1200px" }}
+      >
+        <div
+          className={`relative overflow-hidden rounded-[32px] border border-amber-300/45 p-[10px] shadow-[0_36px_110px_rgba(0,0,0,0.88),0_0_60px_rgba(251,191,36,0.16)] transition-all duration-700 ${
+            unsealing ? "scale-105 opacity-0" : "scale-100 opacity-100"
+          }`}
+          style={{
+            transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+            transformStyle: "preserve-3d",
+            background: `linear-gradient(155deg, ${theme.skyBottom} 0%, #140915 55%, #08070f 100%)`,
+          }}
+        >
+          {/* Inner Couture Gold-Foil Border */}
+          <div className="relative rounded-[24px] border border-amber-200/35 px-6 py-8 text-center sm:px-8 sm:py-10">
+            {/* Corner filigree diamonds */}
+            <span className="absolute left-3 top-3 text-xs text-amber-300/75" aria-hidden>✦</span>
+            <span className="absolute right-3 top-3 text-xs text-amber-300/75" aria-hidden>✦</span>
+            <span className="absolute bottom-3 left-3 text-xs text-amber-300/75" aria-hidden>✦</span>
+            <span className="absolute bottom-3 right-3 text-xs text-amber-300/75" aria-hidden>✦</span>
+
+            {/* Animated Top Flap */}
+            <div
+              className="pointer-events-none mx-auto mb-5 flex h-10 w-36 items-center justify-center rounded-full border border-amber-300/40 bg-amber-300/10 text-[10px] font-semibold uppercase tracking-[0.28em] text-amber-200 transition-transform duration-700"
+              style={{
+                transformOrigin: "top center",
+                transform: unsealing ? "rotateX(160deg) translateY(-10px)" : "rotateX(0deg)",
+              }}
+            >
+              Royal 3D Invite
+            </div>
+
+            <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-amber-200/85">
+              Exclusively For {card.content.recipientName}
+            </p>
+
+            <h1 className="mt-3 font-serif text-3xl font-bold leading-tight text-white drop-shadow-[0_2px_18px_rgba(251,191,36,0.3)] sm:text-4xl">
+              {card.content.title}
+            </h1>
+
+            <p className="mt-2.5 text-xs text-white/70">
+              Sent with warmth by{" "}
+              <strong className="font-semibold text-amber-200">{card.content.senderName}</strong>
+            </p>
+
+            {/* 3D Sculpted Golden Wax Seal CTA */}
+            <div className="relative mt-7 flex flex-col items-center">
+              <button
+                type="button"
+                onClick={triggerUnseal}
+                className="group relative flex min-h-20 min-w-20 items-center justify-center rounded-full border-2 border-amber-100/80 bg-[radial-gradient(circle_at_32%_28%,#fff7c2_0%,#f5c451_45%,#b45309_100%)] p-5 text-slate-950 shadow-[0_0_45px_rgba(251,191,36,0.6),inset_0_2px_6px_rgba(255,255,255,0.7)] transition duration-300 hover:scale-110 active:scale-95"
+                aria-label="Break golden wax seal and open 3D card"
+              >
+                <span className="pointer-events-none absolute -inset-2 animate-ping rounded-full border border-amber-300/45 opacity-45" />
+                <span className="font-serif text-2xl font-bold tracking-tight">✦</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={triggerUnseal}
+                className="mt-5 min-h-12 w-full rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-[0_0_32px_rgba(251,191,36,0.45)] transition hover:brightness-105"
+              >
+                {unsealing ? "Unsealing 3D World…" : "Break Golden Seal & Enter 3D Card ✦"}
+              </button>
+            </div>
+
+            <p className="mt-4 text-[11px] text-white/55">
+              Includes 3D Santa · Aurora Fireworks · Music · Live Scroll
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

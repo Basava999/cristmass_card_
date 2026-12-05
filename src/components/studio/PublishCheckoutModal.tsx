@@ -3,6 +3,12 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  downloadClickableCardPdf,
+  downloadLuxuryPosterPng,
+  renderLuxuryInvitationCanvas,
+  shareCardImageToWhatsApp,
+} from "@/lib/card-export-kit";
 import type { CardContent, PlanConfig, PlanId, UserRecord } from "@/lib/types";
 
 interface OrderPreview {
@@ -63,6 +69,8 @@ export default function PublishCheckoutModal({
   const [upiVpa, setUpiVpa] = useState("demo@okicici");
 
   const [publishing, setPublishing] = useState(false);
+  const [exportingKind, setExportingKind] = useState<string | null>(null);
+  const [previewThumb, setPreviewThumb] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [publishedCard, setPublishedCard] = useState<{ id: string; slug: string; bulkPaths: string[] } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -70,6 +78,13 @@ export default function PublishCheckoutModal({
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const fullUrl = publishedCard ? `${origin}/c/${publishedCard.slug}` : "";
+
+  useEffect(() => {
+    if (!fullUrl) return;
+    renderLuxuryInvitationCanvas(content, fullUrl)
+      .then((c) => setPreviewThumb(c.toDataURL("image/jpeg", 0.85)))
+      .catch(() => {});
+  }, [content, fullUrl]);
 
   useEffect(() => {
     fetch("/api/auth/session")
@@ -283,6 +298,58 @@ export default function PublishCheckoutModal({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleDownloadPdf = async () => {
+    if (!publishedCard || !fullUrl) return;
+    setExportingKind("pdf");
+    try {
+      await downloadClickableCardPdf(content, fullUrl, publishedCard.slug);
+    } finally {
+      setExportingKind(null);
+    }
+  };
+
+  const handleDownloadHtml = async () => {
+    if (!publishedCard || !fullUrl) return;
+    setExportingKind("html");
+    try {
+      const res = await fetch("/api/export-html", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, shareUrl: fullUrl, slug: publishedCard.slug }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const bUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = bUrl;
+      a.download = `${publishedCard.slug}-live-3d-card.html`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(bUrl), 2000);
+    } finally {
+      setExportingKind(null);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (!publishedCard || !fullUrl) return;
+    setExportingKind("png");
+    try {
+      await downloadLuxuryPosterPng(content, fullUrl, publishedCard.slug);
+    } finally {
+      setExportingKind(null);
+    }
+  };
+
+  const handleShareWhatsAppCard = async () => {
+    if (!publishedCard || !fullUrl) return;
+    setExportingKind("wa");
+    try {
+      await shareCardImageToWhatsApp(content, fullUrl, publishedCard.slug);
+    } finally {
+      setExportingKind(null);
+    }
+  };
+
   const activePlanCfg = plans[selectedPlan];
 
   return (
@@ -308,11 +375,73 @@ export default function PublishCheckoutModal({
 
         {publishedCard ? (
           <div className="space-y-4 text-center">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-emerald-300">✦ Payment Verified &amp; Card Live</p>
-            <h2 className="font-serif text-2xl font-bold text-white">Ready to Share on WhatsApp!</h2>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-emerald-300">✦ Your Royal 3D Card Is Ready</p>
+            <h2 className="font-serif text-2xl font-bold text-white">Download Preview Card or Live 3D HTML</h2>
 
-            <div className="flex items-center gap-2 rounded-xl border border-amber-300/35 bg-black/50 p-2">
-              <input type="text" readOnly value={fullUrl} className="min-w-0 flex-1 bg-transparent px-2 font-mono text-xs text-amber-100" />
+            {/* Miniature Visual Card Preview */}
+            {previewThumb && (
+              <div className="flex justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewThumb}
+                  alt="Royal clickable invitation preview"
+                  className="h-44 w-auto rounded-2xl border border-amber-300/45 shadow-[0_12px_36px_rgba(251,191,36,0.2)]"
+                />
+              </div>
+            )}
+
+            {/* Primary 3-in-1 Professional Share Kit */}
+            <div className="space-y-2 text-left">
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={exportingKind === "pdf"}
+                className="w-full rounded-2xl bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-4 py-3 text-left text-slate-950 shadow-lg hover:brightness-105 disabled:opacity-60"
+              >
+                <p className="text-xs font-extrabold">
+                  {exportingKind === "pdf" ? "Generating Clickable PDF…" : "📄 Download Clickable Invitation PDF (Best for WhatsApp)"}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-900/80">
+                  Shows a rich visual card in WhatsApp chat — relatives tap the card to launch the Live 3D Experience.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareWhatsAppCard}
+                disabled={exportingKind === "wa"}
+                className="w-full rounded-2xl bg-emerald-500 px-4 py-3 text-left text-slate-950 shadow hover:bg-emerald-400 disabled:opacity-60"
+              >
+                <p className="text-xs font-extrabold">
+                  {exportingKind === "wa" ? "Preparing Poster…" : "📲 Share Visual Card Poster + Link on WhatsApp"}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-900/80">
+                  Attaches the embossed card image directly with your invitation message &amp; link.
+                </p>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadHtml}
+                  disabled={exportingKind === "html"}
+                  className="rounded-xl border border-indigo-300/45 bg-indigo-500/20 px-3 py-2.5 text-xs font-semibold text-indigo-100 hover:bg-indigo-500/30 disabled:opacity-60"
+                >
+                  {exportingKind === "html" ? "Exporting…" : "✨ Live 3D .html File"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPng}
+                  disabled={exportingKind === "png"}
+                  className="rounded-xl border border-amber-300/35 bg-white/5 px-3 py-2.5 text-xs font-semibold text-amber-100 hover:bg-white/10 disabled:opacity-60"
+                >
+                  {exportingKind === "png" ? "Saving…" : "🖼️ HD Poster .png"}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/50 p-2">
+              <input type="text" readOnly value={fullUrl} className="min-w-0 flex-1 bg-transparent px-2 font-mono text-[11px] text-amber-100" />
               <button
                 type="button"
                 onClick={copyLink}
@@ -322,9 +451,29 @@ export default function PublishCheckoutModal({
               </button>
             </div>
 
-            <div className="flex justify-center">
-              <div className="rounded-2xl border-2 border-amber-300/60 bg-[#fffcf2] p-2">
-                <canvas ref={qrCanvasRef} className="h-36 w-36" />
+            <div className="flex items-center justify-center gap-4">
+              <div className="rounded-xl border border-amber-300/50 bg-[#fffcf2] p-1.5">
+                <canvas ref={qrCanvasRef} className="h-24 w-24" />
+              </div>
+              <div className="flex flex-1 flex-col gap-2">
+                <Link
+                  href={`/c/${publishedCard.slug}`}
+                  target="_blank"
+                  className="rounded-full border border-amber-300/50 bg-amber-300/15 py-2 text-xs font-semibold text-amber-100"
+                >
+                  Open Live Card ↗
+                </Link>
+                <Link href={`/dashboard/${publishedCard.id}`} className="rounded-full border border-white/20 py-2 text-xs font-medium text-white">
+                  Manage &amp; RSVPs
+                </Link>
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full border border-emerald-400/35 py-1.5 text-[11px] font-medium text-emerald-200"
+                >
+                  Send Link Only ↗
+                </a>
               </div>
             </div>
 
@@ -347,27 +496,6 @@ export default function PublishCheckoutModal({
                 <span className="font-mono font-bold text-amber-200">{sessionUser.referralCode}</span> with friends.
               </div>
             )}
-
-            <div className="grid grid-cols-2 gap-2">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="col-span-2 rounded-full bg-emerald-500 py-3 text-xs font-bold text-slate-950 hover:bg-emerald-400"
-              >
-                Send on WhatsApp
-              </a>
-              <Link
-                href={`/c/${publishedCard.slug}`}
-                target="_blank"
-                className="rounded-full border border-amber-300/50 bg-amber-300/15 py-2.5 text-xs font-semibold text-amber-100"
-              >
-                Open Live Card ↗
-              </Link>
-              <Link href={`/dashboard/${publishedCard.id}`} className="rounded-full border border-white/20 py-2.5 text-xs font-medium text-white">
-                Manage &amp; RSVPs
-              </Link>
-            </div>
           </div>
         ) : sandboxOrder ? (
           <div className="space-y-4">

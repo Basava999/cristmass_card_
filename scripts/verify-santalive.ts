@@ -10,12 +10,14 @@ import {
   sanitizeRichMessageHtml,
   verifyPassword,
 } from "../src/lib/security";
+import { buildClickableInvitationPdfBytes } from "../src/lib/card-export-kit";
 import { toDeterministicUuid } from "../src/lib/db/supabase-sync";
+import { buildStandaloneLiveCardHtml } from "../src/lib/export-live-html";
 import { getActiveStorageProvider } from "../src/lib/storage";
 import { OCCASIONS, SCENE_THEMES } from "../src/lib/themes";
 import { buildUpiDeepLink, getPartnerVoucherStatus, VOUCHER_PARTNER_ENABLED } from "../src/lib/vouchers";
 
-function run() {
+async function run() {
   const dbPath = path.join(process.cwd(), ".data", "santalive-db.json");
   const prevDb = fs.existsSync(dbPath) ? fs.readFileSync(dbPath, "utf8") : null;
   try {
@@ -138,13 +140,41 @@ function run() {
   assert.equal(getActiveStorageProvider(), "local-disk");
   assert.equal(OCCASIONS.length, 9);
   assert.ok(OCCASIONS.every((o) => o.defaultMessageHtml.length > 10 && o.defaultDressCode.length > 2));
-  console.log("✓ [7/7] Cloud sync, R2/Supabase storage, webhook, Vercel cron & 9 Festival Packs verified");
+  console.log("✓ [7/8] Cloud sync, R2/Supabase storage, webhook, Vercel cron & 9 Festival Packs verified");
 
-    console.log("\nAll 7 verification checks passed cleanly!");
+  // 8. Clickable Royal Invitation PDF & Standalone Live 3D HTML Export checks
+  const dummyJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
+  const targetUrl = "https://santalive.app/c/snowy-party";
+  const pdfBytes = buildClickableInvitationPdfBytes({
+    jpegBytes: dummyJpeg,
+    imgWidth: 1080,
+    imgHeight: 1520,
+    targetUrl,
+    title: "Royal Holiday Invite",
+  });
+  const pdfText = Buffer.from(pdfBytes).toString("latin1");
+  assert.ok(pdfText.startsWith("%PDF-1.4"), "Clickable PDF must start with %PDF-1.4");
+  assert.ok(pdfText.endsWith("%%EOF\n"), "Clickable PDF must end with %%EOF");
+  assert.ok(pdfText.includes("/Subtype /Link") && pdfText.includes(`/URI (${targetUrl})`), "Clickable PDF must embed URI link annotation");
+  const startXrefMatch = /startxref\n(\d+)\n%%EOF\n$/.exec(pdfText);
+  assert.ok(startXrefMatch, "Clickable PDF must report startxref offset");
+  const xrefPos = Number(startXrefMatch[1]);
+  assert.equal(pdfText.slice(xrefPos, xrefPos + 4), "xref", "startxref byte offset must point directly to xref table");
+
+  const exportedHtml = await buildStandaloneLiveCardHtml(samples[0].content, {
+    shareUrl: targetUrl,
+    slug: "snowy-party",
+  });
+  assert.ok(exportedHtml.html.startsWith("<!DOCTYPE html>"), "Standalone HTML must start with DOCTYPE");
+  assert.ok(exportedHtml.html.includes("Aurora") && exportedHtml.html.includes("</html>"), "Standalone HTML must render 3D aurora + closing tag");
+  assert.ok(exportedHtml.filename.endsWith("-live-3d-card.html"), "Expected standalone HTML filename suffix");
+  console.log("✓ [8/8] Clickable WhatsApp Invitation PDF & Standalone Live 3D HTML export verified");
+
+    console.log("\nAll 8 verification checks passed cleanly!");
   } finally {
     if (prevDb !== null) fs.writeFileSync(dbPath, prevDb, "utf8");
     else if (fs.existsSync(dbPath)) fs.rmSync(dbPath);
   }
 }
 
-run();
+void run();

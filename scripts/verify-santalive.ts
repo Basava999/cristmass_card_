@@ -170,7 +170,10 @@ async function run() {
   assert.ok(exportedHtml.html.includes("Aurora") && exportedHtml.html.includes("</html>"), "Standalone HTML must render 3D aurora + closing tag");
   assert.ok(exportedHtml.filename.endsWith("-live-3d-card.html"), "Expected standalone HTML filename suffix");
   assert.ok(!exportedHtml.html.includes("esm.sh"), "Standalone HTML must contain zero external CDN scripts");
-  console.log("✓ [8/9] Clickable WhatsApp Invitation PDF & Zero-Dependency 3D HTML verified");
+  assert.ok(exportedHtml.html.includes("startSkyArrival") && exportedHtml.html.includes("giftScreenHit"), "Standalone HTML must execute sky-arrival gift handoff");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "src", "components", "three", "SantaSkyArrivalRig3D.tsx")), "SantaSkyArrivalRig3D.tsx must exist");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "src", "components", "recipient", "UnifiedCardMasterpieceModal.tsx")), "UnifiedCardMasterpieceModal.tsx must exist");
+  console.log("✓ [8/9] Clickable WhatsApp Invitation PDF, Zero-Dependency 3D HTML & Sky-Arrival Gift Rig verified");
 
   // 9. Stateless Card Token round-trip check
   const token = encodeStatelessCardToken(samples[0].content, samples[0].theme, samples[0].plan);

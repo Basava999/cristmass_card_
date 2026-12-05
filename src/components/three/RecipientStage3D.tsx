@@ -11,9 +11,9 @@ import { SCENE_THEMES } from "@/lib/themes";
 import type { MediaAssetItem, OccasionId, ThemeId } from "@/lib/types";
 import CinematicVfxLayer3D from "./CinematicVfxLayer3D";
 import FestivalAccent3D from "./FestivalAccent3D";
-import InteractiveGiftBox3D from "./InteractiveGiftBox3D";
 import PhotoOrnaments3D from "./PhotoOrnaments3D";
-import SantaCharacter, { type SantaPose } from "./SantaCharacter";
+import type { SantaPose } from "./SantaCharacter";
+import SantaSkyArrivalRig3D from "./SantaSkyArrivalRig3D";
 import CozyFireplaceTheme from "./themes/CozyFireplaceTheme";
 import GoldenLuxeTheme from "./themes/GoldenLuxeTheme";
 import NorthPoleWorkshopTheme from "./themes/NorthPoleWorkshopTheme";
@@ -97,13 +97,14 @@ function CameraDirector({
   onIntroComplete: () => void;
 }) {
   const { camera } = useThree();
-  const basePos = useRef({ x: 0, y: 2.1, z: 6.4 });
-  const lookAtTarget = useRef(new THREE.Vector3(0, 1.35, 0.5));
+  const basePos = useRef({ x: 0, y: 1.75, z: 5.05 });
+  const lookAtTarget = useRef(new THREE.Vector3(0, 1.25, 1.8));
   const doneRef = useRef(false);
 
   useEffect(() => {
     if (!introActive || reducedMotion) {
-      basePos.current = { x: 0, y: 2.05, z: 5.85 };
+      basePos.current = { x: 0, y: 1.75, z: 5.05 };
+      lookAtTarget.current.set(0, 1.25, 1.8);
       onIntroProgress(1);
       if (!doneRef.current) {
         doneRef.current = true;
@@ -113,7 +114,8 @@ function CameraDirector({
     }
 
     doneRef.current = false;
-    basePos.current = { x: -3.2, y: 7.4, z: 13.5 };
+    basePos.current = { x: -2.4, y: 5.4, z: 11.2 };
+    lookAtTarget.current.set(-6.0, 8.5, -14.0);
     const prog = { v: 0 };
     const tl = gsap.timeline({
       onComplete: () => {
@@ -123,14 +125,19 @@ function CameraDirector({
         }
       },
     });
-    // 5-second cinematic intro fly-in from moonlit sky down to Santa in the village
-    tl.to(basePos.current, { x: 0, y: 2.05, z: 5.85, duration: 4.8, ease: "power3.inOut" }, 0);
-    tl.to(prog, {
-      v: 1,
-      duration: 4.8,
-      ease: "power2.inOut",
-      onUpdate: () => onIntroProgress(prog.v),
-    }, 0);
+    // 5.4s dynamic tracking cinema flight: watch Santa's sleigh swoop from moonlit aurora & present the clickable gift
+    tl.to(basePos.current, { x: 0, y: 1.75, z: 5.05, duration: 5.4, ease: "power3.inOut" }, 0);
+    tl.to(lookAtTarget.current, { x: 0, y: 1.25, z: 1.8, duration: 5.4, ease: "power2.inOut" }, 0);
+    tl.to(
+      prog,
+      {
+        v: 1,
+        duration: 5.4,
+        ease: "power2.inOut",
+        onUpdate: () => onIntroProgress(prog.v),
+      },
+      0
+    );
 
     return () => {
       tl.kill();
@@ -262,7 +269,15 @@ export default function RecipientStage3D({
           ) : (
             <SnowyVillageTheme treeLit={treeLit} introProgress={introProgress} onToggleTree={onToggleTree} />
           )}
-          <SantaCharacter pose={pose} position={[0, 0, 1.35]} onTapSanta={onTapSanta} />
+          <SantaSkyArrivalRig3D
+            arrivalProgress={introProgress}
+            pose={pose}
+            giftOpened={giftOpened}
+            accentHex={SCENE_THEMES[theme]?.accentHex || "#fde68a"}
+            reducedMotion={reducedMotion}
+            onOpenGift={onOpenGift}
+            onTapSanta={onTapSanta}
+          />
           <FestivalAccent3D occasion={occasion} />
           <CinematicVfxLayer3D
             headline={headline}
@@ -272,7 +287,6 @@ export default function RecipientStage3D({
             burstNonce={burstNonce}
           />
           <PhotoOrnaments3D media={media} treePos={[-1.9, 0, -0.7]} onSelect={onSelectPhoto} />
-          <InteractiveGiftBox3D position={[1.45, 0.28, 1.15]} opened={giftOpened} onOpen={onOpenGift} />
           <SnowfallParticles count={snowCount} shakeRef={shakeRef} reducedMotion={reducedMotion} />
 
           {tier !== "low" && !reducedMotion && (

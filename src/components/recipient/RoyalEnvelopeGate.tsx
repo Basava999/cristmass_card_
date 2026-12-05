@@ -33,9 +33,9 @@ export default function RoyalEnvelopeGate({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center overflow-hidden p-4 backdrop-blur-md"
+      className="fixed inset-0 z-30 flex items-center justify-center overflow-hidden p-4 backdrop-blur-[3px]"
       style={{
-        background: `radial-gradient(circle at 50% 35%, ${theme.skyBottom}d9 0%, ${theme.skyTop}f2 65%, #040308 100%)`,
+        background: `radial-gradient(circle at 50% 35%, ${theme.skyBottom}78 0%, ${theme.skyTop}c4 68%, rgba(4,3,8,0.88) 100%)`,
       }}
     >
       {/* Ambient Floating Gold Dust */}
@@ -102,7 +102,7 @@ export default function RoyalEnvelopeGate({
             <span className="absolute bottom-3 right-3 text-xs text-amber-300/75" aria-hidden>✦</span>
 
             <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-amber-200/90">
-              Exclusively For {card.content.recipientName}
+              ✦ Special 3D Sky Delivery For {card.content.recipientName}
             </p>
 
             <h1 className="mt-3 font-serif text-3xl font-bold leading-tight text-white drop-shadow-[0_2px_18px_rgba(251,191,36,0.3)] sm:text-4xl">
@@ -133,7 +133,7 @@ export default function RoyalEnvelopeGate({
                 onClick={triggerUnseal}
                 className="mt-5 min-h-12 w-full rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-[0_0_32px_rgba(251,191,36,0.45)] transition hover:brightness-105"
               >
-                {unsealing ? "Unsealing 3D World…" : "Break Golden Seal & Enter 3D Card ✦"}
+                {unsealing ? "Santa Is Taking Off…" : "Look Up & Watch Santa Arrive ✦"}
               </button>
             </div>
 

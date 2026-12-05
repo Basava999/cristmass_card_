@@ -95,18 +95,18 @@ export default function FallbackParallaxScene({
         <button
           type="button"
           onClick={onOpenGift}
-          className="flex flex-col items-center transition hover:scale-105"
-          aria-label="Open gift box"
+          className="group flex flex-col items-center transition hover:scale-110"
+          aria-label="Open Santa's gift and card"
         >
           <div
-            className={`flex h-14 w-14 items-center justify-center rounded-xl border-2 border-amber-300 bg-rose-700 text-xl shadow-xl ${
-              giftOpened ? "ring-4 ring-amber-300/60" : ""
+            className={`flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-amber-200 bg-gradient-to-br from-rose-600 to-red-800 text-2xl shadow-[0_0_32px_rgba(251,191,36,0.55)] ${
+              giftOpened ? "ring-4 ring-amber-300/70" : "animate-bounce"
             }`}
           >
             🎁
           </div>
-          <span className="mt-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] text-amber-100">
-            {giftOpened ? "Opened" : "Open Gift"}
+          <span className="mt-1.5 rounded-full bg-amber-300 px-3 py-0.5 text-[10px] font-bold text-slate-950 shadow">
+            {giftOpened ? "Card Opened ✦" : "Tap Gift & Card"}
           </span>
         </button>
       </div>

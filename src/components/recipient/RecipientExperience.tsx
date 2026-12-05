@@ -16,10 +16,9 @@ import { resolveQualityTier, stepDownTier, type QualityTier } from "@/lib/qualit
 import type { CardRecord, MediaAssetItem, PlanConfig } from "@/lib/types";
 import type { SantaPose } from "../three/SantaCharacter";
 import FallbackParallaxScene from "../three/FallbackParallaxScene";
-import EventRsvpDrawer from "./EventRsvpDrawer";
 import MagicalScrollOverlay from "./MagicalScrollOverlay";
 import RoyalEnvelopeGate from "./RoyalEnvelopeGate";
-import SurpriseUnlockModal from "./SurpriseUnlockModal";
+import UnifiedCardMasterpieceModal from "./UnifiedCardMasterpieceModal";
 
 const RecipientStage3D = dynamic(() => import("../three/RecipientStage3D"), {
   ssr: false,
@@ -51,10 +50,9 @@ export default function RecipientExperience({
   const [showScroll, setShowScroll] = useState(false);
   const [treeLit, setTreeLit] = useState(true);
   const [giftOpened, setGiftOpened] = useState(false);
+  const [cardModalOpen, setCardModalOpen] = useState(false);
   const [muted, setMuted] = useState(false);
 
-  const [surpriseOpen, setSurpriseOpen] = useState(false);
-  const [rsvpOpen, setRsvpOpen] = useState(false);
   const [photoLightbox, setPhotoLightbox] = useState<MediaAssetItem | null>(null);
   const [shareUrl, setShareUrl] = useState("");
   const [debugMode, setDebugMode] = useState(false);
@@ -99,9 +97,15 @@ export default function RecipientExperience({
 
   const handleIntroComplete = useCallback(() => {
     setIntroDone(true);
+    setPose("wave");
+  }, []);
+
+  const unwrapGiftAndOpenCard = useCallback(() => {
+    setGiftOpened(true);
+    setCardModalOpen(true);
     setBurstNonce((n) => n + 1);
     setPose("reading_scroll");
-    setShowScroll(true);
+    playSparkleChime();
     const text = activeCard.content.voiceCaptions || activeCard.content.messagePlain;
     if (plan.allowsVoiceAndMusic || activeCard.content.voiceUrl) {
       playVoiceOrTts({
@@ -202,10 +206,7 @@ export default function RecipientExperience({
             setTreeLit((v) => !v);
             playSparkleChime();
           }}
-          onOpenGift={() => {
-            setGiftOpened(true);
-            setSurpriseOpen(true);
-          }}
+          onOpenGift={unwrapGiftAndOpenCard}
           onTapSanta={shakeGlobe}
           onSelectPhoto={setPhotoLightbox}
         />
@@ -228,11 +229,7 @@ export default function RecipientExperience({
             setTreeLit((v) => !v);
             playSparkleChime();
           }}
-          onOpenGift={() => {
-            setGiftOpened(true);
-            setSurpriseOpen(true);
-            playSparkleChime();
-          }}
+          onOpenGift={unwrapGiftAndOpenCard}
           onTapSanta={() => {
             setPose("laugh");
             playSparkleChime();
@@ -301,6 +298,22 @@ export default function RecipientExperience({
       {/* Luxury 3D Velvet & Gold Wax-Seal Envelope Gate */}
       {!started && <RoyalEnvelopeGate card={activeCard} onOpen={beginExperience} />}
 
+      {/* Sky Arrival Flight Banner */}
+      {started && !introDone && (
+        <div className="pointer-events-none fixed inset-x-4 top-16 z-20 flex justify-center">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-amber-300/45 bg-black/65 px-4 py-2 text-xs text-amber-100 shadow-lg backdrop-blur-md">
+            <span>🛷 Santa is flying down from the moonlit sky with your gift…</span>
+            <button
+              type="button"
+              onClick={handleIntroComplete}
+              className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-white/25"
+            >
+              Skip →
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Magical Scroll Reveal Overlay */}
       {started && showScroll && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-20 px-3 sm:top-20">
@@ -309,21 +322,44 @@ export default function RecipientExperience({
             onReplayVoice={replayVoice}
             onContinue={() => {
               setShowScroll(false);
-              setRsvpOpen(true);
+              setCardModalOpen(true);
             }}
           />
         </div>
       )}
 
-      {/* Interactive Bottom Action Bar (Large 44px+ Mobile Tap Targets) */}
-      {started && (
+      {/* Click Santa's Gift Prompt right after Landing */}
+      {started && introDone && !giftOpened && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={unwrapGiftAndOpenCard}
+            className="pointer-events-auto min-h-14 animate-bounce rounded-full border-2 border-amber-100/80 bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-[0_0_40px_rgba(251,191,36,0.65)] transition hover:scale-105"
+          >
+            🎁 Tap Santa&apos;s Glowing Gift &amp; Card to Open Your Message ✦
+          </button>
+          <p className="rounded-full bg-black/55 px-3 py-1 text-[11px] text-amber-100/85 backdrop-blur-md">
+            Or click directly on the glowing red &amp; gold gift box in 3D
+          </p>
+        </div>
+      )}
+
+      {/* Interactive Bottom Action Bar (after Gift Unwrapped) */}
+      {started && giftOpened && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-center gap-2 p-3 pb-[max(0.9rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => setCardModalOpen(true)}
+            className="pointer-events-auto min-h-11 rounded-full bg-amber-300 px-5 text-xs font-bold text-slate-950 shadow-lg hover:bg-amber-200"
+          >
+            🎁 Open Card &amp; Event Pass
+          </button>
           <button
             type="button"
             onClick={() => setShowScroll((s) => !s)}
             className="pointer-events-auto min-h-11 rounded-full border border-amber-300/40 bg-black/60 px-4 text-xs font-medium text-amber-100 backdrop-blur-md hover:bg-amber-300/20"
           >
-            📜 {showScroll ? "Hide Scroll" : "Read Scroll"}
+            📜 {showScroll ? "Hide Scroll" : "Scroll"}
           </button>
           <button
             type="button"
@@ -340,7 +376,7 @@ export default function RecipientExperience({
             onClick={shakeGlobe}
             className="pointer-events-auto min-h-11 rounded-full border border-white/20 bg-black/60 px-4 text-xs font-medium text-white backdrop-blur-md hover:bg-white/15"
           >
-            ❄️ Shake Snow
+            ❄️ Snow
           </button>
           <button
             type="button"
@@ -352,40 +388,16 @@ export default function RecipientExperience({
           >
             🎄 {treeLit ? "Tree Glow" : "Light Tree"}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setGiftOpened(true);
-              setSurpriseOpen(true);
-            }}
-            className="pointer-events-auto min-h-11 rounded-full border border-amber-300/50 bg-amber-400/20 px-4 text-xs font-semibold text-amber-100 backdrop-blur-md hover:bg-amber-400/30"
-          >
-            🎁 Gift Box
-          </button>
-          <button
-            type="button"
-            onClick={() => setRsvpOpen(true)}
-            className="pointer-events-auto min-h-11 rounded-full bg-amber-300 px-5 text-xs font-bold text-slate-950 shadow-lg hover:bg-amber-200"
-          >
-            Details &amp; RSVP →
-          </button>
         </div>
       )}
 
-      {surpriseOpen && (
-        <SurpriseUnlockModal
-          content={activeCard.content}
-          onClose={() => setSurpriseOpen(false)}
-          onUnlocked={() => playSparkleChime()}
-        />
-      )}
-
-      {rsvpOpen && (
-        <EventRsvpDrawer
+      {cardModalOpen && (
+        <UnifiedCardMasterpieceModal
           slug={activeCard.slug}
           content={activeCard.content}
           shareUrl={shareUrl}
-          onClose={() => setRsvpOpen(false)}
+          onReplayVoice={replayVoice}
+          onClose={() => setCardModalOpen(false)}
         />
       )}
 

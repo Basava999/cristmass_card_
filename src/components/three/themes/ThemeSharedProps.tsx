@@ -260,8 +260,7 @@ export function MoonAndSleighBackdrop({
   haloColor?: string;
   starCount?: number;
 }) {
-  const sleighRef = useRef<THREE.Group>(null);
-  const cometRef = useRef<THREE.Points>(null);
+  void introProgress;
 
   const starGeom = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -278,39 +277,11 @@ export function MoonAndSleighBackdrop({
     return g;
   }, [starCount]);
 
-  // 64-particle glittering comet tail attached behind sleigh
-  const cometGeom = useMemo(() => {
-    const count = 64;
-    const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const k = i / count;
-      pos[i * 3] = -0.7 - k * 5.2;
-      pos[i * 3 + 1] = Math.sin(i * 1.7) * 0.25 * k;
-      pos[i * 3 + 2] = Math.cos(i * 2.1) * 0.25 * k;
-    }
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    return g;
-  }, []);
-
   useEffect(() => {
     return () => {
       starGeom.dispose();
-      cometGeom.dispose();
     };
-  }, [starGeom, cometGeom]);
-
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    if (sleighRef.current) {
-      const p = introProgress < 1 ? introProgress : (t * 0.058) % 1;
-      sleighRef.current.position.set(-12.5 + p * 25, 10.3 + Math.sin(p * Math.PI) * 2.5, -22);
-      sleighRef.current.rotation.z = Math.cos(p * Math.PI) * 0.14;
-    }
-    if (cometRef.current) {
-      cometRef.current.rotation.x = Math.sin(t * 2.5) * 0.12;
-    }
-  });
+  }, [starGeom]);
 
   return (
     <group>
@@ -329,39 +300,6 @@ export function MoonAndSleighBackdrop({
         <circleGeometry args={[8.4, 36]} />
         <meshBasicMaterial color={haloColor} transparent opacity={0.07} />
       </mesh>
-
-      {/* Soaring Sleigh + 3 Reindeer + Red-Nosed Rudolph + Stardust Comet Ribbon */}
-      <group ref={sleighRef} position={[-10, 10.5, -22]}>
-        <points ref={cometRef} geometry={cometGeom}>
-          <pointsMaterial color="#fde68a" size={0.18} transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
-        </points>
-        <mesh>
-          <boxGeometry args={[1.45, 0.44, 0.58]} />
-          <meshStandardMaterial color="#b91c1c" emissive="#450a0a" />
-        </mesh>
-        <mesh position={[0, -0.26, 0]}>
-          <boxGeometry args={[1.75, 0.08, 0.64]} />
-          <meshStandardMaterial color="#f5c451" metalness={0.9} roughness={0.2} />
-        </mesh>
-        <mesh position={[-0.1, 0.46, 0]}>
-          <sphereGeometry args={[0.23, 10, 10]} />
-          <meshStandardMaterial color="#dc2626" />
-        </mesh>
-        {[1.35, 2.2, 3.05].map((rx, idx) => (
-          <group key={idx} position={[rx, 0.08 + (idx % 2) * 0.08, 0]}>
-            <mesh>
-              <capsuleGeometry args={[0.14, 0.36, 4, 8]} />
-              <meshStandardMaterial color="#6b3d24" />
-            </mesh>
-            {idx === 2 && (
-              <mesh position={[0.34, 0.14, 0]}>
-                <sphereGeometry args={[0.08, 8, 8]} />
-                <meshBasicMaterial color="#ff2d2d" />
-              </mesh>
-            )}
-          </group>
-        ))}
-      </group>
     </group>
   );
 }

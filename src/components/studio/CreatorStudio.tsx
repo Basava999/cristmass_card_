@@ -69,6 +69,10 @@ export default function CreatorStudio({
 
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [previewPlan, setPreviewPlan] = useState<PlanId>(initialPlan);
+  const [arrivalIntro, setArrivalIntro] = useState(false);
+  const [stageKey, setStageKey] = useState(0);
+  const [burstNonce, setBurstNonce] = useState(0);
   const [password, setPassword] = useState("");
   const [aiTone, setAiTone] = useState<"funny" | "emotional" | "formal" | "magical">("magical");
   const [aiLang, setAiLang] = useState<"English" | "Hindi" | "Kannada" | "Tamil" | "Telugu">("English");
@@ -655,23 +659,82 @@ export default function CreatorStudio({
 
         {/* Right Live 3D Preview Panel */}
         <section className={`relative min-h-[70dvh] bg-[#060b18] lg:col-span-7 lg:min-h-0 ${mobileTab === "edit" ? "hidden lg:block" : "block"}`}>
-          <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-amber-300/35 bg-black/60 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200 backdrop-blur-md">
-            Live 3D Preview · {SCENE_THEMES[content.theme].name}
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-full border border-amber-300/35 bg-black/65 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200 backdrop-blur-md">
+              Live 3D · {SCENE_THEMES[content.theme].name}
+            </div>
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border border-white/15 bg-black/75 p-1 backdrop-blur-xl">
+              {(["free", "basic", "premium", "business"] as const).map((pid) => {
+                const pCfg = plans[pid];
+                const active = previewPlan === pid;
+                const label =
+                  pid === "free"
+                    ? "Free ₹0"
+                    : pid === "basic"
+                      ? `Basic ₹${pCfg?.priceInr ?? 49}`
+                      : pid === "premium"
+                        ? `★ Premium ₹${pCfg?.priceInr ?? 149}`
+                        : `👑 Royal VIP ₹${pCfg?.priceInr ?? 499}`;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => {
+                      setPreviewPlan(pid);
+                      setGiftOpened(false);
+                      if (pid !== "free") {
+                        setArrivalIntro(true);
+                        setStageKey((k) => k + 1);
+                      } else {
+                        setArrivalIntro(false);
+                      }
+                      setBurstNonce((n) => n + 1);
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                      active
+                        ? pid === "business"
+                          ? "bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 text-slate-950 shadow"
+                          : "bg-amber-300 text-slate-950 shadow"
+                        : "text-white/75 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+              {previewPlan !== "free" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGiftOpened(false);
+                    setArrivalIntro(true);
+                    setStageKey((k) => k + 1);
+                    setBurstNonce((n) => n + 1);
+                  }}
+                  className="ml-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/35"
+                >
+                  ↺ Replay Sky Arrival
+                </button>
+              )}
+            </div>
           </div>
 
           <RecipientStage3D
+            key={stageKey}
             theme={content.theme}
             occasion={content.occasion}
+            plan={previewPlan}
             headline={content.title}
-            tier="medium"
-            pose="wave"
+            burstNonce={burstNonce}
+            tier={previewPlan === "free" ? "low" : previewPlan === "basic" ? "medium" : "high"}
+            pose={arrivalIntro ? "wave" : previewPlan === "free" ? "idle" : "present_gift"}
             treeLit={treeLit}
             giftOpened={giftOpened}
             media={content.media}
-            introActive={false}
+            introActive={arrivalIntro && previewPlan !== "free"}
             reducedMotion={false}
             shakeRef={shakeRef}
-            onIntroComplete={() => {}}
+            onIntroComplete={() => setArrivalIntro(false)}
             onToggleTree={() => {
               setTreeLit((v) => !v);
               playSparkleChime();
@@ -707,7 +770,7 @@ export default function CreatorStudio({
                 ownerId: "studio-preview",
                 slug: "preview",
                 theme: content.theme,
-                plan: initialPlan,
+                plan: previewPlan,
                 status: "published",
                 passwordHash: null,
                 content,
@@ -717,7 +780,7 @@ export default function CreatorStudio({
                 updatedAt: new Date().toISOString(),
               } satisfies CardRecord
             }
-            plan={plans[initialPlan] || plans.premium}
+            plan={plans[previewPlan] || plans.premium}
             requiresPassword={false}
             previewControls={{
               onEdit: () => setFullPreviewOpen(false),
@@ -733,7 +796,7 @@ export default function CreatorStudio({
       {publishOpen && (
         <PublishCheckoutModal
           content={content}
-          initialPlan={initialPlan}
+          initialPlan={previewPlan}
           plans={plans}
           password={password}
           onClose={() => setPublishOpen(false)}

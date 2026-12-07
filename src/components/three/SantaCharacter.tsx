@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { sampleLipSyncLevel } from "@/lib/audio-engine";
 
-export type SantaPose = "idle" | "wave" | "laugh" | "reading_scroll";
+export type SantaPose = "idle" | "wave" | "laugh" | "reading_scroll" | "present_gift";
 
 export default function SantaCharacter({
   pose,

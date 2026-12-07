@@ -320,7 +320,7 @@ export default function PublishCheckoutModal({
       const res = await fetch("/api/export-html", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, shareUrl: fullUrl, slug: publishedCard.slug }),
+        body: JSON.stringify({ content, shareUrl: fullUrl, slug: publishedCard.slug, plan: selectedPlan }),
       });
       if (!res.ok) return;
       const blob = await res.blob();

@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { sanitizeRichMessageHtml } from "./security";
 import { SCENE_THEMES } from "./themes";
-import type { CardContent } from "./types";
+import type { CardContent, PlanId } from "./types";
 
 function escapeHtml(s: string): string {
   return s
@@ -31,8 +31,9 @@ function safeJson(obj: unknown): string {
  */
 export async function buildStandaloneLiveCardHtml(
   content: CardContent,
-  opts?: { shareUrl?: string; slug?: string }
+  opts?: { shareUrl?: string; slug?: string; plan?: PlanId }
 ): Promise<{ html: string; filename: string }> {
+  const plan: PlanId = opts?.plan || "premium";
   const theme = SCENE_THEMES[content.theme] || SCENE_THEMES["snowy-village"];
   const safeMsg = sanitizeRichMessageHtml(content.messageHtml || content.messagePlain);
 
@@ -95,6 +96,7 @@ export async function buildStandaloneLiveCardHtml(
     recipientName: content.recipientName,
     senderName: content.senderName,
     occasion: content.occasion,
+    plan,
     accentHex: theme.accentHex,
     skyTop: theme.skyTop,
     skyBottom: theme.skyBottom,
@@ -285,15 +287,18 @@ export async function buildStandaloneLiveCardHtml(
 
   function launchFireworks(){
     burstAt = performance.now() / 1000;
+    const shells = DATA.plan === "free" ? 0 : DATA.plan === "basic" ? 2 : DATA.plan === "business" ? 10 : 5;
+    if(shells <= 0) return;
     const cols = ["#fde68a", "#fb7185", "#34f5c5", "#60a5fa", "#c084fc"];
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = canvas.width, H = canvas.height;
-    for(let k = 0; k < 5; k++){
+    for(let k = 0; k < shells; k++){
+      const lane = (k + 0.5) / shells;
       rockets.push({
-        x: W * (0.18 + k * 0.16), y: H * 0.85,
-        tx: W * (0.18 + k * 0.16 + (Math.random() - 0.5) * 0.08),
-        ty: H * (0.18 + (k % 3) * 0.07),
-        delay: k * 0.22, col: cols[k % cols.length], dpr: dpr
+        x: W * (0.12 + lane * 0.76), y: H * 0.85,
+        tx: W * (0.12 + lane * 0.76 + (Math.random() - 0.5) * 0.08),
+        ty: H * (0.14 + (k % 3) * 0.075),
+        delay: k * 0.18, col: cols[k % cols.length], dpr: dpr
       });
     }
   }
@@ -365,15 +370,16 @@ export async function buildStandaloneLiveCardHtml(
     bg.addColorStop(0, DATA.skyTop); bg.addColorStop(0.65, DATA.skyBottom); bg.addColorStop(1, "#050712");
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // 2. Aurora
+    // 2. Aurora (Premium & Royal VIP tiers)
     const ap = proj([0, 0.45, -0.89], b, W, H, cam.fov);
-    if(ap){
+    if(ap && (DATA.plan === "premium" || DATA.plan === "business")){
       ctx.save(); ctx.globalCompositeOperation = "lighter";
+      const mult = DATA.plan === "business" ? 1.35 : 1.0;
       for(let k = 0; k < 3; k++){
         const ox = Math.sin(t * (0.35 + k * 0.14) + k * 2) * W * 0.1;
         const oy = Math.cos(t * 0.28 + k) * H * 0.03;
         const ag = ctx.createRadialGradient(ap[0] + ox, ap[1] + oy, 10, ap[0] + ox, ap[1] + oy, W * (0.5 - k * 0.08));
-        const a = (0.14 + burst * 0.14) * (1 - k * 0.2);
+        const a = (0.14 + burst * 0.14) * (1 - k * 0.2) * mult;
         ag.addColorStop(0, k === 0 ? "rgba(32,245,180," + a + ")" : k === 1 ? "rgba(56,189,248," + a + ")" : "rgba(253,230,138," + a + ")");
         ag.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = ag; ctx.fillRect(0, 0, W, H);
@@ -392,31 +398,41 @@ export async function buildStandaloneLiveCardHtml(
     }
     ctx.globalAlpha = 1;
 
-    // 4. Full Moon
+    // 4. Full Moon + Royal VIP 24K Golden Portal Rings
     const mp = proj([-0.24, 0.48, -0.84], b, W, H, cam.fov);
     if(mp){
       const mr = 38 * dpr;
-      const mg = ctx.createRadialGradient(mp[0], mp[1], mr * 0.7, mp[0], mp[1], mr * 3.8);
-      mg.addColorStop(0, "rgba(255,244,214,.38)"); mg.addColorStop(1, "rgba(255,244,214,0)");
-      ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mp[0], mp[1], mr * 3.8, 0, 6.283); ctx.fill();
+      const mg = ctx.createRadialGradient(mp[0], mp[1], mr * 0.7, mp[0], mp[1], mr * (DATA.plan === "business" ? 4.8 : 3.8));
+      mg.addColorStop(0, "rgba(255,244,214,.42)"); mg.addColorStop(1, "rgba(255,244,214,0)");
+      ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mp[0], mp[1], mr * 4.8, 0, 6.283); ctx.fill();
+      if(DATA.plan === "business"){
+        ctx.save(); ctx.translate(mp[0], mp[1]); ctx.rotate(t * 0.35);
+        ctx.strokeStyle = "rgba(253,230,138,.55)"; ctx.lineWidth = 2 * dpr;
+        ctx.beginPath(); ctx.arc(0, 0, mr * 1.65, 0, 6.283); ctx.stroke();
+        ctx.setLineDash([8 * dpr, 10 * dpr]);
+        ctx.beginPath(); ctx.arc(0, 0, mr * 2.15, 0, 6.283); ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = "#fff8dc"; ctx.beginPath(); ctx.arc(mp[0], mp[1], mr, 0, 6.283); ctx.fill();
     }
 
-    // 5. Star-Swirl Written Title
+    // 5. Star-Swirl Written Title (Premium & Royal VIP)
     const prog = openAt < 0 ? 0.2 : Math.min(1, (t - openAt) / 2.6);
     const ease = prog * prog * (3 - 2 * prog);
-    ctx.save(); ctx.globalCompositeOperation = "lighter";
-    for(let i = 0; i < titlePts.length; i++){
-      const tp = titlePts[i];
-      const d = [tp.ox + (tp.tx - tp.ox) * ease, tp.oy + (tp.ty - tp.oy) * ease, -1];
-      const ln = Math.hypot(d[0], d[1], d[2]);
-      const p2 = proj([d[0]/ln, d[1]/ln, d[2]/ln], b, W, H, cam.fov);
-      if(!p2) continue;
-      ctx.globalAlpha = (0.35 + 0.65 * ease) * (0.75 + 0.25 * Math.sin(t * 4 + tp.seed * 12));
-      ctx.fillStyle = DATA.accentHex;
-      ctx.beginPath(); ctx.arc(p2[0], p2[1], (1.6 + ease * 0.9) * dpr, 0, 6.283); ctx.fill();
+    if(DATA.plan === "premium" || DATA.plan === "business"){
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for(let i = 0; i < titlePts.length; i++){
+        const tp = titlePts[i];
+        const d = [tp.ox + (tp.tx - tp.ox) * ease, tp.oy + (tp.ty - tp.oy) * ease, -1];
+        const ln = Math.hypot(d[0], d[1], d[2]);
+        const p2 = proj([d[0]/ln, d[1]/ln, d[2]/ln], b, W, H, cam.fov);
+        if(!p2) continue;
+        ctx.globalAlpha = (0.35 + 0.65 * ease) * (0.75 + 0.25 * Math.sin(t * 4 + tp.seed * 12));
+        ctx.fillStyle = DATA.accentHex;
+        ctx.beginPath(); ctx.arc(p2[0], p2[1], (1.6 + ease * 0.9) * dpr, 0, 6.283); ctx.fill();
+      }
+      ctx.restore(); ctx.globalAlpha = 1;
     }
-    ctx.restore(); ctx.globalAlpha = 1;
 
     // 6. Horizon 3D Festive Tree + Chalet
     const treeB = proj([-0.26, -0.09, -0.96], b, W, H, cam.fov);
@@ -443,52 +459,93 @@ export async function buildStandaloneLiveCardHtml(
       ctx.restore(); ctx.globalAlpha = 1;
     }
 
-    // 7. Hero Santa Sleigh Sky-Descent -> Landing -> Center Gift Handoff
+    // 7. Hero Santa Sleigh Sky-Descent -> Landing -> Center Gift Handoff (Tiered)
     if(openAt > 0){
-      const arr = Math.min(1, (t - openAt) / 3.8);
+      const isFree = DATA.plan === "free";
+      const isVip = DATA.plan === "business";
+      const arr = isFree ? 1 : Math.min(1, (t - openAt) / 3.8);
       if(arr >= 1 && !landed){
         landed = true;
         flightNote.classList.remove("show");
         giftCtaWrap.classList.add("show");
-        explode(W * 0.5, H * 0.66, DATA.accentHex, dpr);
+        if(!isFree) explode(W * 0.5, H * 0.66, DATA.accentHex, dpr);
       }
 
-      // Smooth cubic descent from upper-left Moon down to center stage
-      const fl = Math.min(1, arr / 0.82);
-      const sx = W * (0.16 + fl * 0.42 + Math.sin(fl * 3.14) * 0.12);
-      const sy = H * (0.2 + fl * 0.42);
-      const sc = (0.45 + fl * 0.72) * dpr;
+      if(!isFree){
+        const fl = Math.min(1, arr / 0.82);
+        const sx = W * (0.16 + fl * 0.42 + Math.sin(fl * 3.14) * 0.12);
+        const sy = H * (0.2 + fl * 0.42);
+        const sc = (0.45 + fl * 0.72) * dpr;
 
-      // Sleigh & Reindeer
-      ctx.save(); ctx.translate(sx, sy);
-      if(fl < 1){
-        ctx.fillStyle = "rgba(253,230,138,.5)";
-        for(let tr = 1; tr <= 12; tr++){
-          ctx.beginPath(); ctx.arc(-tr * 9 * sc, -tr * 4 * sc + Math.sin(t*8+tr)*3, Math.max(1, (4 - tr*0.25)*dpr), 0, 6.283); ctx.fill();
+        // Sculpted Swan-Neck Sleigh & Tiered Reindeer Team (2 / 4 / 6)
+        ctx.save(); ctx.translate(sx, sy);
+        if((DATA.plan === "premium" || isVip) && fl < 1){
+          ctx.fillStyle = isVip ? "rgba(254,240,138,.68)" : "rgba(253,230,138,.5)";
+          for(let tr = 1; tr <= 16; tr++){
+            ctx.beginPath(); ctx.arc(-tr * 9 * sc, -tr * 4 * sc + Math.sin(t*8+tr)*3, Math.max(1, (4.4 - tr*0.24)*dpr), 0, 6.283); ctx.fill();
+          }
         }
-      }
-      ctx.fillStyle = "#b91c1c"; ctx.fillRect(-32*sc, -10*sc, 52*sc, 20*sc);
-      ctx.fillStyle = "#f5c451"; ctx.fillRect(-36*sc, 10*sc, 62*sc, 4*sc);
-      // 3 Reindeer + glowing Rudolph
-      for(let d = 0; d < 3; d++){
-        const dy = fl < 1 ? Math.sin(t * 14 + d) * 4 * sc : 0;
-        ctx.fillStyle = "#784225"; ctx.fillRect((34 + d * 20) * sc, -4*sc + dy, 14*sc, 10*sc);
-        if(d === 2){
-          ctx.fillStyle = "#ff2e2e"; ctx.beginPath(); ctx.arc((50 + d * 20)*sc, -1*sc + dy, 3.5*sc, 0, 6.283); ctx.fill();
+        // Curved Swan-Neck Sleigh Body + Gold Runner
+        ctx.fillStyle = "#991b1b";
+        ctx.beginPath();
+        ctx.moveTo(-36*sc, -20*sc);
+        ctx.bezierCurveTo(-24*sc, -6*sc, 6*sc, -4*sc, 24*sc, -14*sc);
+        ctx.bezierCurveTo(34*sc, -18*sc, 32*sc, 4*sc, 20*sc, 8*sc);
+        ctx.lineTo(-32*sc, 8*sc);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#f5c451"; ctx.lineWidth = 3 * sc;
+        ctx.beginPath(); ctx.moveTo(-38*sc, 11*sc); ctx.quadraticCurveTo(22*sc, 13*sc, 32*sc, 2*sc); ctx.stroke();
+
+        // Articulated Reindeer Team
+        const deerCount = DATA.plan === "basic" ? 2 : isVip ? 6 : 4;
+        for(let d = 0; d < deerCount; d++){
+          const dy = fl < 1 ? Math.sin(t * 14 + d) * 4.5 * sc : 0;
+          const dx = (34 + d * 19) * sc;
+          const legSw = fl < 1 ? Math.sin(t * 16 + d) * 5 * sc : 0;
+          ctx.fillStyle = "#784225"; ctx.fillRect(dx, -4*sc + dy, 14*sc, 8*sc);
+          // Legs + Antlers
+          ctx.strokeStyle = "#5c311a"; ctx.lineWidth = 2 * sc;
+          ctx.beginPath();
+          ctx.moveTo(dx + 2*sc, 4*sc + dy); ctx.lineTo(dx + 2*sc - legSw, 12*sc + dy);
+          ctx.moveTo(dx + 12*sc, 4*sc + dy); ctx.lineTo(dx + 12*sc + legSw, 12*sc + dy);
+          ctx.stroke();
+          ctx.strokeStyle = "#e5d3b3"; ctx.lineWidth = 1.5 * sc;
+          ctx.beginPath(); ctx.moveTo(dx + 11*sc, -4*sc + dy); ctx.lineTo(dx + 9*sc, -13*sc + dy); ctx.stroke();
+          if((DATA.plan === "premium" || isVip) && d === deerCount - 1){
+            ctx.fillStyle = "#ff2e2e"; ctx.beginPath(); ctx.arc(dx + 16*sc, -1*sc + dy, 3.8*sc, 0, 6.283); ctx.fill();
+          }
         }
+        ctx.restore();
       }
-      ctx.restore();
+
+      // Royal VIP Twin Stage Sparkler Fountains
+      if(isVip){
+        ctx.save(); ctx.globalCompositeOperation = "lighter";
+        [W * 0.16, W * 0.84].forEach(function(fx){
+          for(let s = 0; s < 14; s++){
+            const ph = ((t * 1.4 + s / 14) % 1);
+            const px = fx + Math.sin(s * 2.3 + t * 5) * 18 * ph * dpr;
+            const py = H * 0.82 - ph * 110 * dpr + 55 * ph * ph * dpr;
+            ctx.globalAlpha = 1 - ph;
+            ctx.fillStyle = "#fde68a";
+            ctx.beginPath(); ctx.arc(px, py, 2.2 * dpr, 0, 6.283); ctx.fill();
+          }
+        });
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
 
       // Dismounted Santa & Clickable Glowing Gift Box in Center Foreground
       if(arr >= 0.82){
         const k = Math.min(1, (arr - 0.82) / 0.18);
-        const gx = W * 0.5, gy = H * 0.68 + Math.sin(t * 2.5) * 6 * dpr;
+        const gx = W * 0.5, gy = H * 0.68 + (isFree ? 0 : Math.sin(t * 2.5) * 6 * dpr);
         const gSize = 44 * dpr * k;
 
-        // Golden Halo behind clickable gift
-        const hg = ctx.createRadialGradient(gx, gy, 4, gx, gy, gSize * 1.9);
-        hg.addColorStop(0, "rgba(253,230,138,.55)"); hg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(gx, gy, gSize * 1.9, 0, 6.283); ctx.fill();
+        if(!isFree){
+          const hg = ctx.createRadialGradient(gx, gy, 4, gx, gy, gSize * (isVip ? 2.4 : 1.9));
+          hg.addColorStop(0, isVip ? "rgba(254,240,138,.7)" : "rgba(253,230,138,.55)");
+          hg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(gx, gy, gSize * (isVip ? 2.4 : 1.9), 0, 6.283); ctx.fill();
+        }
 
         // Red-Gold Gift Box + Ribbon + Wax-Sealed Card Topper
         ctx.fillStyle = "#b91c1c"; ctx.fillRect(gx - gSize*0.65, gy - gSize*0.5, gSize*1.3, gSize);
@@ -499,6 +556,10 @@ export async function buildStandaloneLiveCardHtml(
         // Ivory Card peeking from top of gift
         ctx.fillStyle = "#fff9eb"; ctx.fillRect(gx - gSize*0.48, gy - gSize*0.92, gSize*0.96, gSize*0.56);
         ctx.fillStyle = "#dc2626"; ctx.beginPath(); ctx.arc(gx, gy - gSize*0.64, gSize*0.15, 0, 6.283); ctx.fill();
+        if(isVip){
+          ctx.strokeStyle = "#fef08a"; ctx.lineWidth = 2 * dpr;
+          ctx.beginPath(); ctx.arc(gx, gy - gSize*0.2, gSize * 1.15, t, t + 4.4); ctx.stroke();
+        }
 
         giftScreenHit = { x: gx, y: gy - gSize*0.2, r: gSize * 1.4 };
       }

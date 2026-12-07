@@ -4,6 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { QualityTier } from "@/lib/quality";
+import type { PlanId } from "@/lib/types";
 
 function sampleTextStars(
   text: string,
@@ -257,27 +258,43 @@ function StarConstellationTitle3D({
   return <points geometry={geom} material={mat} frustumCulled={false} />;
 }
 
-/** 5-Shell Ascending Rocket + Chrysanthemum Fireworks Shader */
+/** Multi-Shell Ascending Rocket + Chrysanthemum Fireworks Shader (2 / 5 / 10 shells by Plan Tier) */
 function MagicFireworks3D({
   burstNonce,
   reducedMotion,
   perShell,
+  shells = 5,
 }: {
   burstNonce: number;
   reducedMotion: boolean;
   perShell: number;
+  shells?: number;
 }) {
   const { gl } = useThree();
   const burstClockRef = useRef(-10);
   const prevNonceRef = useRef(burstNonce);
-  const shells = 5;
-  const count = shells * perShell;
+  const count = Math.max(0, shells) * Math.max(0, perShell);
 
   const { geom, mat } = useMemo(() => {
+    const origins: [number, number, number][] = [
+      [-4.8, 7.6, -11.5],
+      [4.6, 8.2, -12.0],
+      [0.2, 9.2, -13.5],
+      [-2.6, 8.8, -12.5],
+      [2.8, 7.4, -11.0],
+      [-6.8, 9.4, -14.2],
+      [6.6, 9.0, -14.0],
+      [-1.2, 10.6, -15.0],
+      [1.4, 10.2, -14.8],
+      [0.0, 11.4, -16.0],
+    ];
     const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    const meta = new Float32Array(count * 4);
+    const safeCount = Math.max(1, count);
+    const pos = new Float32Array(safeCount * 3);
+    const originAttr = new Float32Array(safeCount * 3);
+    const meta = new Float32Array(safeCount * 4);
     for (let s = 0; s < shells; s++) {
+      const org = origins[s % origins.length];
       for (let i = 0; i < perShell; i++) {
         const idx = s * perShell + i;
         const u = Math.random() * 2 - 1;
@@ -286,13 +303,17 @@ function MagicFireworks3D({
         pos[idx * 3] = r * Math.cos(th);
         pos[idx * 3 + 1] = u;
         pos[idx * 3 + 2] = r * Math.sin(th);
-        meta[idx * 4] = s;
+        originAttr[idx * 3] = org[0];
+        originAttr[idx * 3 + 1] = org[1];
+        originAttr[idx * 3 + 2] = org[2];
+        meta[idx * 4] = s % 5;
         meta[idx * 4 + 1] = i < 6 ? 0.16 : 0.65 + Math.random() * 0.55;
-        meta[idx * 4 + 2] = s * 0.34;
+        meta[idx * 4 + 2] = s * 0.26;
         meta[idx * 4 + 3] = Math.random();
       }
     }
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("aOrigin", new THREE.BufferAttribute(originAttr, 3));
     g.setAttribute("aMeta", new THREE.BufferAttribute(meta, 4));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 8, -12), 28);
 
@@ -303,20 +324,11 @@ function MagicFireworks3D({
       uniforms: {
         uAge: { value: -1 },
         uPR: { value: 1 },
-        uOrigins: {
-          value: [
-            new THREE.Vector3(-4.8, 7.6, -11.5),
-            new THREE.Vector3(4.6, 8.2, -12.0),
-            new THREE.Vector3(0.2, 9.2, -13.5),
-            new THREE.Vector3(-2.6, 8.8, -12.5),
-            new THREE.Vector3(2.8, 7.4, -11.0),
-          ],
-        },
       },
       vertexShader: /* glsl */ `
+        attribute vec3 aOrigin;
         attribute vec4 aMeta;
         uniform float uAge, uPR;
-        uniform vec3 uOrigins[5];
         varying float vLife; varying float vShell; varying float vMix;
         void main(){
           float t = uAge - aMeta.z;
@@ -326,12 +338,7 @@ function MagicFireworks3D({
             gl_PointSize = 0.0;
             return;
           }
-          int sIdx = int(clamp(aMeta.x + 0.1, 0.0, 4.0));
-          vec3 org = uOrigins[0];
-          if (sIdx == 1) org = uOrigins[1];
-          else if (sIdx == 2) org = uOrigins[2];
-          else if (sIdx == 3) org = uOrigins[3];
-          else if (sIdx == 4) org = uOrigins[4];
+          vec3 org = aOrigin;
 
           float climbDur = 0.58;
           vec3 p;
@@ -381,7 +388,7 @@ function MagicFireworks3D({
     });
 
     return { geom: g, mat: m };
-  }, [count, perShell]);
+  }, [count, perShell, shells]);
 
   useEffect(() => {
     return () => {
@@ -409,11 +416,11 @@ function MagicFireworks3D({
   return <points geometry={geom} material={mat} renderOrder={15} frustumCulled={false} />;
 }
 
-/** 8 Gently Floating Golden Sky Lanterns */
-function FloatingLanterns3D({ reducedMotion }: { reducedMotion: boolean }) {
+/** Floating Golden Sky Lanterns (8 for Premium, 18 for Royal VIP) */
+function FloatingLanterns3D({ reducedMotion, count = 8 }: { reducedMotion: boolean; count?: number }) {
   const groupRef = useRef<THREE.Group>(null);
-  const anchors = useMemo(
-    () => [
+  const anchors = useMemo(() => {
+    const base: [number, number, number][] = [
       [-5.2, 3.8, -6.5],
       [-3.1, 4.9, -8.2],
       [3.2, 4.3, -7.4],
@@ -422,9 +429,19 @@ function FloatingLanterns3D({ reducedMotion }: { reducedMotion: boolean }) {
       [6.2, 5.6, -9.8],
       [-1.4, 5.8, -11.2],
       [1.8, 5.4, -10.8],
-    ],
-    []
-  );
+      [-7.8, 4.2, -7.8],
+      [7.4, 4.6, -8.4],
+      [-4.2, 6.4, -12.6],
+      [4.5, 6.6, -12.9],
+      [-2.2, 4.2, -9.0],
+      [2.4, 4.5, -9.4],
+      [-8.5, 6.1, -11.8],
+      [8.2, 5.9, -11.5],
+      [-0.2, 6.8, -13.8],
+      [0.6, 5.0, -10.2],
+    ];
+    return base.slice(0, count);
+  }, [count]);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
@@ -451,12 +468,14 @@ function FloatingLanterns3D({ reducedMotion }: { reducedMotion: boolean }) {
 export default function CinematicVfxLayer3D({
   headline,
   accentHex,
+  plan = "premium",
   tier,
   reducedMotion,
   burstNonce,
 }: {
   headline: string;
   accentHex: string;
+  plan?: PlanId;
   tier: Exclude<QualityTier, "fallback2d">;
   reducedMotion: boolean;
   burstNonce: number;
@@ -466,7 +485,8 @@ export default function CinematicVfxLayer3D({
   const fireflyRef = useRef<THREE.Points>(null);
 
   const fireflyGeom = useMemo(() => {
-    const count = tier === "high" ? 95 : tier === "medium" ? 55 : 25;
+    const baseCount = plan === "free" ? 12 : plan === "basic" ? 32 : plan === "business" ? 125 : 75;
+    const count = tier === "high" ? baseCount : tier === "medium" ? Math.round(baseCount * 0.72) : Math.round(baseCount * 0.35);
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -476,7 +496,7 @@ export default function CinematicVfxLayer3D({
     }
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     return g;
-  }, [tier]);
+  }, [tier, plan]);
 
   useEffect(() => {
     return () => {
@@ -494,17 +514,29 @@ export default function CinematicVfxLayer3D({
     }
   });
 
+  const allowAurora = (plan === "premium" || plan === "business") && tier !== "low";
+  const allowStarTitle = (plan === "premium" || plan === "business") && tier !== "low";
+  const fireworkShells = plan === "free" ? 0 : plan === "basic" ? 2 : plan === "business" ? 10 : 5;
+  const fireworkPerShell = plan === "free" || tier === "low" ? 0 : plan === "business" ? 72 : plan === "premium" ? 56 : 36;
+  const lanternCount = plan === "business" && tier !== "low" ? 18 : plan === "premium" && tier !== "low" ? 8 : 0;
+
   return (
     <group>
-      {tier !== "low" && (
+      {(plan === "premium" || plan === "business") && tier !== "low" && (
         <mesh position={[0, 5.8, -11]} rotation={[0.42, 0, 0]}>
           <coneGeometry args={[7.2, 19, 24, 1, true]} />
-          <meshBasicMaterial color={accentHex} transparent opacity={0.045} side={THREE.DoubleSide} depthWrite={false} />
+          <meshBasicMaterial
+            color={accentHex}
+            transparent
+            opacity={plan === "business" ? 0.075 : 0.045}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+          />
         </mesh>
       )}
 
       <AuroraShaderCurtain
-        enabled={tier !== "low"}
+        enabled={allowAurora}
         accentHex={accentHex}
         reducedMotion={reducedMotion}
         burstTimeRef={burstTimeRef}
@@ -513,17 +545,18 @@ export default function CinematicVfxLayer3D({
       <StarConstellationTitle3D
         headline={headline}
         accentHex={accentHex}
-        maxParticles={tier === "high" ? 1050 : tier === "medium" ? 620 : 0}
+        maxParticles={allowStarTitle ? (plan === "business" ? 1150 : 720) : 0}
         reducedMotion={reducedMotion}
       />
 
       <MagicFireworks3D
         burstNonce={burstNonce}
         reducedMotion={reducedMotion}
-        perShell={tier === "high" ? 72 : tier === "medium" ? 45 : 0}
+        shells={fireworkShells}
+        perShell={fireworkPerShell}
       />
 
-      {tier !== "low" && <FloatingLanterns3D reducedMotion={reducedMotion} />}
+      {lanternCount > 0 && <FloatingLanterns3D reducedMotion={reducedMotion} count={lanternCount} />}
 
       <points ref={fireflyRef} geometry={fireflyGeom}>
         <pointsMaterial

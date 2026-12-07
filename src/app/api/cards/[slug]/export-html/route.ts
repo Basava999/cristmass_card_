@@ -15,6 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   const { html, filename } = await buildStandaloneLiveCardHtml(card.content, {
     shareUrl: `${origin}/c/${card.slug}`,
     slug: card.slug,
+    plan: card.plan,
   });
 
   return new NextResponse(html, {

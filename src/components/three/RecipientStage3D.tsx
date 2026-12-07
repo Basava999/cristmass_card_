@@ -6,9 +6,10 @@ import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import gsap from "gsap";
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { QualityTier } from "@/lib/quality";
 import { SCENE_THEMES } from "@/lib/themes";
-import type { MediaAssetItem, OccasionId, ThemeId } from "@/lib/types";
+import type { MediaAssetItem, OccasionId, PlanId, ThemeId } from "@/lib/types";
 import CinematicVfxLayer3D from "./CinematicVfxLayer3D";
 import FestivalAccent3D from "./FestivalAccent3D";
 import PhotoOrnaments3D from "./PhotoOrnaments3D";
@@ -83,15 +84,40 @@ function SnowfallParticles({
   );
 }
 
+function PbrEnvironment({ plan }: { plan: PlanId }) {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    if (plan === "free") {
+      scene.environment = null;
+      return;
+    }
+    const pmrem = new THREE.PMREMGenerator(gl);
+    pmrem.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    const rt = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = rt.texture;
+    scene.environmentIntensity = plan === "business" ? 0.85 : plan === "premium" ? 0.65 : 0.35;
+    return () => {
+      if (scene.environment === rt.texture) scene.environment = null;
+      rt.dispose();
+      roomEnv.dispose();
+      pmrem.dispose();
+    };
+  }, [gl, scene, plan]);
+  return null;
+}
+
 function CameraDirector({
   introActive,
   reducedMotion,
+  skipFlight = false,
   parallaxRef,
   onIntroProgress,
   onIntroComplete,
 }: {
   introActive: boolean;
   reducedMotion: boolean;
+  skipFlight?: boolean;
   parallaxRef: React.MutableRefObject<{ x: number; y: number }>;
   onIntroProgress: (p: number) => void;
   onIntroComplete: () => void;
@@ -102,7 +128,7 @@ function CameraDirector({
   const doneRef = useRef(false);
 
   useEffect(() => {
-    if (!introActive || reducedMotion) {
+    if (!introActive || reducedMotion || skipFlight) {
       basePos.current = { x: 0, y: 1.75, z: 5.05 };
       lookAtTarget.current.set(0, 1.25, 1.8);
       onIntroProgress(1);
@@ -142,7 +168,7 @@ function CameraDirector({
     return () => {
       tl.kill();
     };
-  }, [introActive, reducedMotion, onIntroComplete, onIntroProgress]);
+  }, [introActive, reducedMotion, skipFlight, onIntroComplete, onIntroProgress]);
 
   useFrame(() => {
     camera.position.set(
@@ -159,6 +185,7 @@ function CameraDirector({
 export default function RecipientStage3D({
   theme,
   occasion,
+  plan = "premium",
   headline = "",
   burstNonce = 0,
   tier,
@@ -180,6 +207,7 @@ export default function RecipientStage3D({
 }: {
   theme: ThemeId;
   occasion?: OccasionId;
+  plan?: PlanId;
   headline?: string;
   burstNonce?: number;
   tier: Exclude<QualityTier, "fallback2d">;
@@ -214,8 +242,25 @@ export default function RecipientStage3D({
     return () => window.removeEventListener("deviceorientation", onOrient);
   }, []);
 
-  const snowCount = tier === "high" ? 380 : tier === "medium" ? 190 : 75;
-  const dpr: [number, number] = tier === "high" ? [1, 2] : tier === "medium" ? [1, 1.4] : [0.85, 1];
+  const snowCount =
+    plan === "free"
+      ? 60
+      : plan === "basic"
+        ? tier === "low"
+          ? 65
+          : 130
+        : plan === "business"
+          ? tier === "low"
+            ? 110
+            : 460
+          : tier === "high"
+            ? 380
+            : tier === "medium"
+              ? 190
+              : 75;
+  const dpr: [number, number] =
+    plan === "free" ? [0.85, 1] : tier === "high" ? [1, 2] : tier === "medium" ? [1, 1.4] : [0.85, 1];
+  const bloomIntensity = plan === "business" ? 0.92 : plan === "premium" ? 0.68 : 0.42;
 
   return (
     <div
@@ -250,9 +295,11 @@ export default function RecipientStage3D({
           }}
         >
           <PerformanceMonitor ms={250} iterations={8} bounds={() => [28, 61]} flipflops={2} onDecline={onDeclineTier} />
+          <PbrEnvironment plan={plan} />
           <CameraDirector
             introActive={introActive}
             reducedMotion={reducedMotion}
+            skipFlight={plan === "free"}
             parallaxRef={parallaxRef}
             onIntroProgress={setIntroProgress}
             onIntroComplete={onIntroComplete}
@@ -272,6 +319,7 @@ export default function RecipientStage3D({
           <SantaSkyArrivalRig3D
             arrivalProgress={introProgress}
             pose={pose}
+            plan={plan}
             giftOpened={giftOpened}
             accentHex={SCENE_THEMES[theme]?.accentHex || "#fde68a"}
             reducedMotion={reducedMotion}
@@ -282,6 +330,7 @@ export default function RecipientStage3D({
           <CinematicVfxLayer3D
             headline={headline}
             accentHex={SCENE_THEMES[theme]?.accentHex || "#fde68a"}
+            plan={plan}
             tier={tier}
             reducedMotion={reducedMotion}
             burstNonce={burstNonce}
@@ -289,10 +338,10 @@ export default function RecipientStage3D({
           <PhotoOrnaments3D media={media} treePos={[-1.9, 0, -0.7]} onSelect={onSelectPhoto} />
           <SnowfallParticles count={snowCount} shakeRef={shakeRef} reducedMotion={reducedMotion} />
 
-          {tier !== "low" && !reducedMotion && (
+          {plan !== "free" && tier !== "low" && !reducedMotion && (
             <EffectComposer multisampling={0}>
-              <Bloom intensity={0.68} luminanceThreshold={0.72} mipmapBlur />
-              <Vignette eskil={false} offset={0.18} darkness={0.55} />
+              <Bloom intensity={bloomIntensity} luminanceThreshold={0.7} mipmapBlur />
+              <Vignette eskil={false} offset={0.18} darkness={plan === "business" ? 0.62 : 0.55} />
             </EffectComposer>
           )}
         </Canvas>

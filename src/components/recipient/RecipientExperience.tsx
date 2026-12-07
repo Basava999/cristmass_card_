@@ -97,7 +97,7 @@ export default function RecipientExperience({
 
   const handleIntroComplete = useCallback(() => {
     setIntroDone(true);
-    setPose("wave");
+    setPose("present_gift");
   }, []);
 
   const unwrapGiftAndOpenCard = useCallback(() => {
@@ -214,6 +214,7 @@ export default function RecipientExperience({
         <RecipientStage3D
           theme={activeCard.theme}
           occasion={activeCard.content.occasion}
+          plan={activeCard.plan}
           headline={activeCard.content.title}
           burstNonce={burstNonce}
           tier={tier}
@@ -247,10 +248,14 @@ export default function RecipientExperience({
           {plan.watermark ? (
             <Link
               href="/create"
-              className="rounded-full border border-amber-300/35 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-amber-200 backdrop-blur-md"
+              className="rounded-full border border-white/20 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-white/75 backdrop-blur-md"
             >
-              ✦ Made with SantaLive
+              ✦ Made with SantaLive (Free Preview)
             </Link>
+          ) : activeCard.plan === "business" ? (
+            <span className="rounded-full border border-amber-300/60 bg-gradient-to-r from-amber-400/20 via-yellow-300/15 to-amber-500/20 px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-amber-100 shadow-[0_0_20px_rgba(251,191,36,0.28)] backdrop-blur-md">
+              👑 Royal VIP · {brandName}
+            </span>
           ) : (
             <span className="rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
               ✦ {brandName}

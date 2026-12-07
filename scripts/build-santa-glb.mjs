@@ -2,7 +2,7 @@
 /**
  * Builds an original, CC0/proprietary procedural rigged Santa Claus GLB (`public/models/santa.glb`)
  * containing named hierarchy nodes (including `Jaw` for live lip-sync and `ScrollProp` for reading)
- * and 4 animation clips: `idle`, `wave`, `laugh`, `reading_scroll`.
+ * and 5 animation clips: `idle`, `wave`, `laugh`, `reading_scroll`, `present_gift`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -40,13 +40,20 @@ if (typeof globalThis.FileReader === "undefined") {
 }
 
 const mat = {
-  velvetRed: new THREE.MeshStandardMaterial({ color: 0xc81e2b, roughness: 0.72, metalness: 0.05 }),
-  furWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.92, metalness: 0.0 }),
-  leatherBlack: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.15 }),
-  goldBrass: new THREE.MeshStandardMaterial({ color: 0xf5c451, roughness: 0.22, metalness: 0.88 }),
-  skin: new THREE.MeshStandardMaterial({ color: 0xffd5b0, roughness: 0.62, metalness: 0.02 }),
-  cheekRosy: new THREE.MeshStandardMaterial({ color: 0xf87171, roughness: 0.55, metalness: 0.0 }),
-  eyeDark: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.1 }),
+  velvetRed: new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.78, metalness: 0.04 }),
+  crimsonTrim: new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.65, metalness: 0.08 }),
+  furWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.94, metalness: 0.0 }),
+  leatherBlack: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.28, metalness: 0.18 }),
+  goldBrass: new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.18, metalness: 0.94 }),
+  skin: new THREE.MeshStandardMaterial({ color: 0xffd5b0, roughness: 0.6, metalness: 0.02 }),
+  cheekRosy: new THREE.MeshStandardMaterial({ color: 0xf87171, roughness: 0.52, metalness: 0.0 }),
+  eyeDark: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.18, metalness: 0.1 }),
+  eyeCatchlight: new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.1,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.45,
+  }),
   parchment: new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78, metalness: 0.04 }),
   scrollRibbon: new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.45, metalness: 0.15 }),
 };
@@ -117,16 +124,42 @@ belt.rotation.x = Math.PI / 2;
 belt.position.set(0, 0.24, 0.01);
 torso.add(belt);
 
-const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.06), mat.goldBrass);
-buckle.position.set(0, 0.24, 0.46);
-torso.add(buckle);
+// Sculpted hollow gold belt buckle frame + pin
+const buckleGroup = new THREE.Group();
+buckleGroup.position.set(0, 0.24, 0.455);
+const bTop = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.028, 0.036), mat.goldBrass);
+bTop.position.set(0, 0.064, 0);
+const bBot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.028, 0.036), mat.goldBrass);
+bBot.position.set(0, -0.064, 0);
+const bLeft = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.156, 0.036), mat.goldBrass);
+bLeft.position.set(-0.082, 0, 0);
+const bRight = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.156, 0.036), mat.goldBrass);
+bRight.position.set(0.082, 0, 0);
+const bPin = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.09, 6), mat.goldBrass);
+bPin.rotation.z = Math.PI / 2;
+bPin.position.set(-0.02, 0, 0.015);
+buckleGroup.add(bTop, bBot, bLeft, bRight, bPin);
+torso.add(buckleGroup);
+
+// Three gold coat buttons along fur strip
+[0.42, 0.52, 0.62].forEach((by) => {
+  const btn = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), mat.goldBrass);
+  btn.scale.set(1, 1, 0.6);
+  btn.position.set(0, by, 0.45);
+  torso.add(btn);
+});
+
+// Royal crimson capelet around upper shoulders
+const capelet = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.51, 0.16, 16, 1, true), mat.crimsonTrim);
+capelet.position.set(0, 0.66, -0.02);
+torso.add(capelet);
 
 const collar = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.075, 8, 16), mat.furWhite);
 collar.rotation.x = Math.PI / 2;
 collar.position.set(0, 0.74, 0);
 torso.add(collar);
 
-// Head + Jaw (animated for lip-sync) + Hat + Beard
+// Head + Jaw (animated for lip-sync) + Spectacles + Sculpted Beard + Multi-segment Hat
 const head = new THREE.Group();
 head.name = "Head";
 head.position.set(0, 0.88, 0.02);
@@ -136,57 +169,104 @@ const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), mat.skin)
 cranium.position.set(0, 0.14, 0);
 head.add(cranium);
 
-const nose = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), mat.cheekRosy);
+const nose = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), mat.cheekRosy);
 nose.position.set(0, 0.13, 0.24);
 head.add(nose);
 
-[-0.085, 0.085].forEach((ex) => {
+[-0.085, 0.085].forEach((ex, idx) => {
+  const side = idx === 0 ? -1 : 1;
+
   const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), mat.eyeDark);
   eye.position.set(ex, 0.18, 0.215);
   head.add(eye);
 
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.022, 0.025), mat.furWhite);
-  brow.position.set(ex, 0.23, 0.215);
+  const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), mat.eyeCatchlight);
+  catchlight.position.set(ex + 0.008, 0.19, 0.236);
+  head.add(catchlight);
+
+  // Golden spectacle rim
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.007, 6, 14), mat.goldBrass);
+  rim.position.set(ex, 0.18, 0.232);
+  head.add(rim);
+
+  const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.045, 4, 6), mat.furWhite);
+  brow.rotation.z = Math.PI / 2 + side * 0.12;
+  brow.position.set(ex, 0.235, 0.218);
   head.add(brow);
 
   const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), mat.cheekRosy);
   cheek.scale.set(1.2, 0.8, 0.6);
   cheek.position.set(ex * 1.45, 0.11, 0.195);
   head.add(cheek);
+
+  const ear = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), mat.skin);
+  ear.scale.set(0.55, 1.0, 0.75);
+  ear.position.set(side * 0.235, 0.145, 0.0);
+  head.add(ear);
 });
 
-const mustache = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.14, 6, 8), mat.furWhite);
-mustache.rotation.z = Math.PI / 2;
-mustache.position.set(0, 0.075, 0.23);
-head.add(mustache);
+const specBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.08, 6), mat.goldBrass);
+specBridge.rotation.z = Math.PI / 2;
+specBridge.position.set(0, 0.185, 0.236);
+head.add(specBridge);
+
+// Curled twin-lobe mustache
+[-1, 1].forEach((side) => {
+  const mLobe = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.085, 5, 8), mat.furWhite);
+  mLobe.rotation.z = Math.PI / 2 - side * 0.28;
+  mLobe.position.set(side * 0.065, 0.082, 0.235);
+  head.add(mLobe);
+});
 
 const jaw = new THREE.Group();
 jaw.name = "Jaw";
 jaw.position.set(0, 0.05, 0.11);
 head.add(jaw);
 
-const beard = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.42, 12), mat.furWhite);
-beard.rotation.x = Math.PI - 0.18;
-beard.position.set(0, -0.14, 0.09);
-jaw.add(beard);
+// Sculpted 7-lobe cloud beard attached to Jaw for warm lip-sync motion
+const beardLobes = [
+  [0, -0.05, 0.125, 0.115],
+  [-0.1, -0.03, 0.1, 0.095],
+  [0.1, -0.03, 0.1, 0.095],
+  [0, -0.15, 0.115, 0.125],
+  [-0.085, -0.13, 0.09, 0.095],
+  [0.085, -0.13, 0.09, 0.095],
+  [0, -0.25, 0.095, 0.098],
+];
+for (const [bx, by, bz, br] of beardLobes) {
+  const lobe = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 8), mat.furWhite);
+  lobe.scale.set(1.02, 1.15, 0.85);
+  lobe.position.set(bx, by, bz);
+  jaw.add(lobe);
+}
 
-// Santa Hat
+// Multi-segment curving plush Santa Hat
 const hat = new THREE.Group();
 hat.name = "Hat";
 hat.position.set(0, 0.28, -0.02);
 head.add(hat);
 
-const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.06, 8, 16), mat.furWhite);
+const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.228, 0.062, 8, 16), mat.furWhite);
 hatBrim.rotation.x = Math.PI / 2;
 hat.add(hatBrim);
 
-const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.48, 12), mat.velvetRed);
-hatCone.position.set(0, 0.2, -0.08);
-hatCone.rotation.x = -0.38;
-hat.add(hatCone);
+const hatSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.215, 0.2, 12), mat.velvetRed);
+hatSeg1.position.set(0.015, 0.11, -0.03);
+hatSeg1.rotation.set(-0.22, 0, -0.08);
+hat.add(hatSeg1);
 
-const pom = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), mat.furWhite);
-pom.position.set(0, 0.39, -0.24);
+const hatSeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.155, 0.2, 12), mat.velvetRed);
+hatSeg2.position.set(0.045, 0.25, -0.1);
+hatSeg2.rotation.set(-0.56, 0, -0.22);
+hat.add(hatSeg2);
+
+const hatTip = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.18, 10), mat.velvetRed);
+hatTip.position.set(0.09, 0.34, -0.22);
+hatTip.rotation.set(-0.98, 0, -0.35);
+hat.add(hatTip);
+
+const pom = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 8), mat.furWhite);
+pom.position.set(0.12, 0.37, -0.31);
 hat.add(pom);
 
 // Arms + Magical Scroll Prop on LeftArm
@@ -207,6 +287,10 @@ function makeArm(side, name, withScroll) {
   const glove = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), mat.furWhite);
   glove.position.set(side * 0.04, -0.47, 0.02);
   shoulder.add(glove);
+
+  const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), mat.furWhite);
+  thumb.position.set(side * 0.005, -0.45, 0.095);
+  shoulder.add(thumb);
 
   if (withScroll) {
     const scrollProp = new THREE.Group();
@@ -301,6 +385,41 @@ const readingClip = new THREE.AnimationClip("reading_scroll", 3.2, [
   ]),
 ]);
 
+// 5. Present Gift clip (warm bow + open arms extending the levitating gift & card)
+const presentGiftClip = new THREE.AnimationClip("present_gift", 2.4, [
+  new THREE.VectorKeyframeTrack("Hips.position", [0, 0.6, 1.2, 2.4], [
+    0, 0.88, 0.12,
+    0, 0.85, 0.24,
+    0, 0.89, 0.24,
+    0, 0.88, 0.12,
+  ]),
+  quatTrack("Torso", [0, 0.6, 1.4, 2.4], [
+    [0.08, 0, 0],
+    [0.18, 0.06, 0],
+    [0.14, -0.05, 0],
+    [0.08, 0, 0],
+  ]),
+  quatTrack("LeftArm", [0, 0.6, 1.4, 2.4], [
+    [-0.65, 0.2, 0.35],
+    [-1.08, 0.28, 0.45],
+    [-0.95, 0.22, 0.38],
+    [-0.65, 0.2, 0.35],
+  ]),
+  quatTrack("RightArm", [0, 0.6, 1.4, 2.4], [
+    [-0.65, -0.2, -0.35],
+    [-1.08, -0.28, -0.45],
+    [-0.95, -0.22, -0.38],
+    [-0.65, -0.2, -0.35],
+  ]),
+  quatTrack("Head", [0, 0.6, 1.4, 2.4], [
+    [0.04, 0, 0],
+    [0.12, 0.08, -0.04],
+    [0.08, -0.06, 0.04],
+    [0.04, 0, 0],
+  ]),
+  new THREE.VectorKeyframeTrack("ScrollProp.scale", [0, 2.4], [0.001, 0.001, 0.001, 0.001, 0.001, 0.001]),
+]);
+
 const exporter = new GLTFExporter();
 const outPath = path.join(process.cwd(), "public", "models", "santa.glb");
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -312,11 +431,11 @@ exporter.parse(
       throw new Error("Expected binary ArrayBuffer from GLTFExporter");
     }
     fs.writeFileSync(outPath, Buffer.from(result));
-    console.log(`Generated ${outPath}: ${(result.byteLength / 1024).toFixed(1)} KB, clips: 4 (idle, wave, laugh, reading_scroll)`);
+    console.log(`Generated ${outPath}: ${(result.byteLength / 1024).toFixed(1)} KB, clips: 5 (idle, wave, laugh, reading_scroll, present_gift)`);
   },
   (err) => {
     console.error("GLTFExporter failed:", err);
     process.exit(1);
   },
-  { binary: true, animations: [idleClip, waveClip, laughClip, readingClip] },
+  { binary: true, animations: [idleClip, waveClip, laughClip, readingClip, presentGiftClip] },
 );

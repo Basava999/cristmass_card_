@@ -31,10 +31,10 @@ async function run() {
   assert.equal(glb.subarray(0, 4).toString("utf8"), "glTF", "Valid glTF binary magic header");
   assert.ok(glb.byteLength < 500_000, `santa.glb must stay compact (<500KB), got ${glb.byteLength} bytes`);
   const glbText = glb.toString("utf8");
-  for (const token of ["Jaw", "ScrollProp", "idle", "wave", "laugh", "reading_scroll"]) {
+  for (const token of ["Jaw", "ScrollProp", "idle", "wave", "laugh", "reading_scroll", "present_gift"]) {
     assert.ok(glbText.includes(token), `santa.glb missing required node/clip: ${token}`);
   }
-  console.log(`✓ [1/6] santa.glb verified (${(glb.byteLength / 1024).toFixed(1)} KB, Jaw + ScrollProp + 4 clips)`);
+  console.log(`✓ [1/6] santa.glb verified (${(glb.byteLength / 1024).toFixed(1)} KB, Jaw + ScrollProp + 5 clips)`);
 
   // 2. Check all 5 themes & theme component files + 3 sample cards
   const themeIds = Object.keys(SCENE_THEMES);

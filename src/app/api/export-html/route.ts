@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildStandaloneLiveCardHtml } from "@/lib/export-live-html";
-import type { CardContent } from "@/lib/types";
+import type { CardContent, PlanId } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -10,6 +10,7 @@ export async function POST(req: NextRequest) {
       content?: CardContent;
       shareUrl?: string;
       slug?: string;
+      plan?: PlanId;
     };
     if (!body?.content || !body.content.title) {
       return NextResponse.json({ error: "Missing card content payload." }, { status: 400 });
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
     const { html, filename } = await buildStandaloneLiveCardHtml(body.content, {
       shareUrl: body.shareUrl,
       slug: body.slug,
+      plan: body.plan,
     });
 
     return new NextResponse(html, {

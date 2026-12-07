@@ -114,6 +114,24 @@ function readLocalDb(): LocalDbShape {
     const raw = fs.readFileSync(DB_FILE, "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalDbShape>;
     const seeded = seedDb();
+    const mergedPlans = (["free", "basic", "premium", "business"] as const).reduce(
+      (acc, pid) => {
+        const stored = parsed.plans?.[pid];
+        const def = seeded.plans[pid];
+        acc[pid] = stored
+          ? {
+              ...def,
+              ...stored,
+              name: def.name,
+              badge: def.badge,
+              features: def.features,
+            }
+          : def;
+        return acc;
+      },
+      {} as Record<PlanId, PlanConfig>
+    );
+
     const hydrated: LocalDbShape = {
       users: parsed.users ?? seeded.users,
       cards: parsed.cards ?? seeded.cards,
@@ -121,7 +139,7 @@ function readLocalDb(): LocalDbShape {
       replies: parsed.replies ?? seeded.replies,
       orders: parsed.orders ?? [],
       coupons: parsed.coupons ?? seeded.coupons,
-      plans: parsed.plans ?? seeded.plans,
+      plans: mergedPlans,
       analytics: parsed.analytics ?? [],
       reports: parsed.reports ?? [],
     };

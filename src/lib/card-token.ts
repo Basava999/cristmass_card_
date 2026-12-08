@@ -20,6 +20,7 @@ interface StatelessCardPayload {
   mu: CardContent["musicTrack"];
   sm: CardContent["surpriseMode"];
   gf: CardContent["gift"];
+  bn?: string;
 }
 
 function toBase64Url(str: string): string {
@@ -73,6 +74,7 @@ export function encodeStatelessCardToken(
     mu: content.musicTrack,
     sm: content.surpriseMode,
     gf: content.gift,
+    bn: content.customBrandName?.slice(0, 48),
   };
   return toBase64Url(JSON.stringify(compact));
 }
@@ -106,6 +108,7 @@ export function decodeStatelessCardToken(token: string, slug = "shared"): CardRe
       media: [],
       surpriseMode: p.sm || "tap",
       gift: p.gf || { enabled: false, mode: "upi_gift" },
+      customBrandName: p.bn ? String(p.bn).slice(0, 48) : undefined,
     };
     return {
       id: `tk-${slug}`,

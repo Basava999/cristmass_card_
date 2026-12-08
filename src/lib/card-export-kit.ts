@@ -1,6 +1,6 @@
 import QRCode from "qrcode";
 import { SCENE_THEMES } from "./themes";
-import type { ThemeId } from "./types";
+import type { PlanId, ThemeId } from "./types";
 
 export interface InvitationExportMeta {
   title: string;
@@ -10,6 +10,8 @@ export interface InvitationExportMeta {
   eventDateTime?: string;
   venueName?: string;
   theme: ThemeId;
+  plan?: PlanId;
+  customBrandName?: string;
 }
 
 function escapePdfLiteral(input: string): string {
@@ -123,84 +125,171 @@ export async function renderLuxuryInvitationCanvas(
   if (!ctx) throw new Error("Canvas 2D unavailable");
 
   const theme = SCENE_THEMES[card.theme] || SCENE_THEMES["snowy-village"];
+  const plan: PlanId = card.plan || "premium";
+  const isFree = plan === "free";
+  const isBasic = plan === "basic";
+  const isPremium = plan === "premium";
+  const isVip = plan === "business";
 
-  // 1. Royal Aurora Backdrop
-  const bg = ctx.createLinearGradient(0, 0, w * 0.25, h);
-  bg.addColorStop(0, theme.skyTop);
-  bg.addColorStop(0.5, theme.skyBottom);
-  bg.addColorStop(1, "#07050c");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  // 1. Tiered Backdrop
+  if (isFree) {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#0f172a");
+    bg.addColorStop(1, "#060914");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, w * 0.25, h);
+    bg.addColorStop(0, isVip ? "#260814" : theme.skyTop);
+    bg.addColorStop(0.5, theme.skyBottom);
+    bg.addColorStop(1, "#06040b");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+  }
 
-  // Soft aurora & moon glow
-  const moonGlow = ctx.createRadialGradient(w * 0.5, 290, 20, w * 0.5, 290, 390);
-  moonGlow.addColorStop(0, "rgba(255, 249, 214, 0.38)");
-  moonGlow.addColorStop(0.45, `${theme.accentHex}33`);
-  moonGlow.addColorStop(1, "transparent");
-  ctx.fillStyle = moonGlow;
-  ctx.fillRect(0, 0, w, 720);
+  // Soft aurora & Moon Portal Glow (Basic mild, Premium full, VIP 24K concentric rings)
+  if (!isFree) {
+    const moonGlow = ctx.createRadialGradient(w * 0.5, 260, 20, w * 0.5, 260, isVip ? 490 : 390);
+    moonGlow.addColorStop(0, isVip ? "rgba(254, 240, 138, 0.5)" : "rgba(255, 249, 214, 0.36)");
+    moonGlow.addColorStop(0.45, `${theme.accentHex}${isVip ? "55" : "33"}`);
+    moonGlow.addColorStop(1, "transparent");
+    ctx.fillStyle = moonGlow;
+    ctx.fillRect(0, 0, w, 780);
 
-  // Scattered celestial stars
-  for (let i = 0; i < 120; i++) {
+    if (isVip) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.42)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(w * 0.5, 195, 132, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([12, 10]);
+      ctx.strokeStyle = "rgba(254, 249, 195, 0.55)";
+      ctx.beginPath();
+      ctx.arc(w * 0.5, 195, 168, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Scattered celestial stars scaled by plan
+  const starCount = isFree ? 28 : isBasic ? 65 : isVip ? 185 : 120;
+  for (let i = 0; i < starCount; i++) {
     const sx = ((i * 197 + 41) % (w - 80)) + 40;
     const sy = ((i * 131 + 29) % (h - 140)) + 40;
-    const r = (i % 4 === 0 ? 3.2 : 1.7);
-    ctx.fillStyle = i % 5 === 0 ? theme.accentHex : "rgba(255,255,255,0.75)";
+    const r = isFree ? 1.4 : i % 4 === 0 ? 3.2 : 1.7;
+    ctx.fillStyle = isFree ? "rgba(255,255,255,0.4)" : i % 5 === 0 ? theme.accentHex : "rgba(255,255,255,0.78)";
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 2. Couture Double Gold Foil Border + Corner Filigree
-  ctx.strokeStyle = theme.accentHex;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(36, 36, w - 72, h - 72);
-  ctx.strokeStyle = "rgba(253, 230, 138, 0.45)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(54, 54, w - 108, h - 108);
+  // 2. Couture Tiered Foil Borders & Corner Filigree
+  if (isFree) {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, 36, w - 72, h - 72);
+  } else if (isBasic) {
+    ctx.strokeStyle = "rgba(253, 230, 138, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(38, 38, w - 76, h - 76);
+  } else {
+    ctx.strokeStyle = isVip ? "#fde047" : theme.accentHex;
+    ctx.lineWidth = isVip ? 5 : 4;
+    ctx.strokeRect(34, 34, w - 68, h - 68);
+    ctx.strokeStyle = isVip ? "rgba(254, 240, 138, 0.65)" : "rgba(253, 230, 138, 0.45)";
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(52, 52, w - 104, h - 104);
+    if (isVip) {
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(66, 66, w - 132, h - 132);
+    }
 
-  const corners: [number, number][] = [
-    [68, 68],
-    [w - 68, 68],
-    [68, h - 68],
-    [w - 68, h - 68],
-  ];
-  ctx.fillStyle = "#fde68a";
-  ctx.font = "28px Georgia, serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (const [cx, cy] of corners) {
-    ctx.fillText("✦", cx, cy);
+    const corners: [number, number][] = [
+      [68, 68],
+      [w - 68, 68],
+      [68, h - 68],
+      [w - 68, h - 68],
+    ];
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "28px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const [cx, cy] of corners) {
+      ctx.fillText(isVip ? "❖" : "✦", cx, cy);
+    }
   }
 
-  // 3. Royal Crest Medallion
-  const sealGrad = ctx.createRadialGradient(w / 2 - 18, 172, 6, w / 2, 190, 68);
-  sealGrad.addColorStop(0, "#fff8d1");
-  sealGrad.addColorStop(0.55, "#f5c451");
-  sealGrad.addColorStop(1, "#a16207");
-  ctx.fillStyle = sealGrad;
-  ctx.beginPath();
-  ctx.arc(w / 2, 190, 64, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.75)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // 3. Tiered Crest Medallion + Eyebrow
+  if (!isFree) {
+    const sealGrad = ctx.createRadialGradient(w / 2 - 18, 172, 6, w / 2, 192, isVip ? 74 : 64);
+    if (isBasic) {
+      sealGrad.addColorStop(0, "#f8fafc");
+      sealGrad.addColorStop(0.55, "#cbd5e1");
+      sealGrad.addColorStop(1, "#64748b");
+    } else {
+      sealGrad.addColorStop(0, "#fffbeb");
+      sealGrad.addColorStop(0.5, isVip ? "#fde047" : "#f5c451");
+      sealGrad.addColorStop(1, "#92400e");
+    }
+    ctx.fillStyle = sealGrad;
+    ctx.beginPath();
+    ctx.arc(w / 2, 192, isVip ? 70 : 62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
 
-  ctx.fillStyle = "#1e1204";
-  ctx.font = "bold 44px Georgia, serif";
-  ctx.fillText("✦", w / 2, 192);
+    if (isVip) {
+      // Twin golden laurel arcs beside crown medallion
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(w / 2, 192, 92, Math.PI * 0.72, Math.PI * 1.28);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(w / 2, 192, 92, -Math.PI * 0.28, Math.PI * 0.28);
+      ctx.stroke();
+    }
 
-  // Header Subtitle
-  ctx.fillStyle = theme.accentHex;
-  ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText(`EXCLUSIVELY FOR ${card.recipientName.toUpperCase()}`, w / 2, 298);
+    ctx.fillStyle = "#1e1204";
+    ctx.font = "bold 42px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(isVip ? "♛" : isPremium ? "✦" : "✧", w / 2, 195);
+  }
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (isVip) {
+    const badgeLabel = `👑 ${(card.customBrandName || "ROYAL VIP COLLECTOR'S EDITION").slice(0, 32).toUpperCase()}`;
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 20px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(badgeLabel, w / 2, 294);
+    ctx.fillStyle = "#fef3c7";
+    ctx.font = "600 21px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`IMPERIAL DELIVERY FOR ${card.recipientName.toUpperCase()}`, w / 2, 332);
+  } else if (isPremium) {
+    ctx.fillStyle = theme.accentHex;
+    ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`★ PREMIUM EDITION · FOR ${card.recipientName.toUpperCase()}`, w / 2, 304);
+  } else if (isBasic) {
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`FOR ${card.recipientName.toUpperCase()}`, w / 2, 304);
+  } else {
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 20px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`SANTALIVE FREE PREVIEW · FOR ${card.recipientName.toUpperCase()}`, w / 2, 210);
+  }
 
   // 4. Headline
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 62px 'Cormorant Garamond', Georgia, serif";
   const titleWords = card.title.split(/\s+/);
   let tLine = "";
-  let ty = 380;
+  let ty = isFree ? 305 : isVip ? 408 : 384;
   for (const word of titleWords) {
     const test = tLine ? `${tLine} ${word}` : word;
     if (ctx.measureText(test).width > w - 180) {
@@ -213,18 +302,25 @@ export async function renderLuxuryInvitationCanvas(
   }
   if (tLine) ctx.fillText(tLine, w / 2, ty);
 
-  // 5. Embossed Ivory Parchment Panel for Message
-  const panelTop = Math.max(520, ty + 62);
-  const panelH = 420;
-  ctx.fillStyle = "rgba(255, 249, 236, 0.96)";
+  // Miniature Sleigh Divider Motif for Premium & Royal VIP
+  if (isPremium || isVip) {
+    ctx.fillStyle = isVip ? "#fde047" : theme.accentHex;
+    ctx.font = "22px Georgia, serif";
+    ctx.fillText("✦  ·  ·  🛷  ·  ·  ✦", w / 2, ty + 48);
+  }
+
+  // 5. Tiered Message Panel
+  const panelTop = Math.max(isFree ? 460 : 540, ty + (isPremium || isVip ? 82 : 62));
+  const panelH = 400;
+  ctx.fillStyle = isFree ? "rgba(15, 23, 42, 0.9)" : "rgba(255, 249, 236, 0.97)";
   ctx.beginPath();
   ctx.roundRect(108, panelTop, w - 216, panelH, 32);
   ctx.fill();
-  ctx.strokeStyle = "#f5c451";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = isFree ? "rgba(255,255,255,0.22)" : isVip ? "#fde047" : isBasic ? "#cbd5e1" : "#f5c451";
+  ctx.lineWidth = isVip ? 4 : 2.5;
   ctx.stroke();
 
-  ctx.fillStyle = "#2b1d12";
+  ctx.fillStyle = isFree ? "#f1f5f9" : "#2b1d12";
   ctx.font = "italic 34px 'Cormorant Garamond', Georgia, serif";
   const msgWords = card.messagePlain.slice(0, 220).split(/\s+/);
   let mLine = "";
@@ -242,13 +338,13 @@ export async function renderLuxuryInvitationCanvas(
   }
   if (mLine && my <= panelTop + panelH - 105) ctx.fillText(mLine, w / 2, my);
 
-  ctx.fillStyle = "#92400e";
+  ctx.fillStyle = isFree ? "#94a3b8" : "#92400e";
   ctx.font = "bold 28px Georgia, serif";
   ctx.fillText(`With warm wishes, ${card.senderName}`, w / 2, panelTop + panelH - 52);
 
   // 6. Event Details + QR Box
   const detailsY = panelTop + panelH + 62;
-  ctx.fillStyle = "#fde68a";
+  ctx.fillStyle = isFree ? "#cbd5e1" : "#fde68a";
   ctx.font = "600 24px sans-serif";
   const detailLine = [card.eventDateTime?.replace("T", " · "), card.venueName].filter(Boolean).join("  ✦  ");
   if (detailLine) ctx.fillText(detailLine.slice(0, 62), w / 2, detailsY);
@@ -266,36 +362,63 @@ export async function renderLuxuryInvitationCanvas(
   ctx.beginPath();
   ctx.roundRect(114, qrBoxY, 212, 212, 22);
   ctx.fill();
+  if (isVip) {
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
   ctx.drawImage(qrCanvas, 122, qrBoxY + 8, 196, 196);
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 30px Georgia, serif";
-  ctx.fillText("Your 3D Live World Awaits", 364, qrBoxY + 46);
+  ctx.fillText(isVip ? "Your Royal 3D World Awaits" : "Your 3D Live World Awaits", 364, qrBoxY + 46);
   ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.font = "22px sans-serif";
   ctx.fillText("Tap anywhere on this card or scan", 364, qrBoxY + 92);
-  ctx.fillText("to enter the 3D Santa, Aurora & Music", 364, qrBoxY + 124);
+  ctx.fillText(
+    isFree
+      ? "to open your 3D preview link"
+      : isVip
+        ? "for 6-Reindeer Guard, Portal & Sparklers"
+        : "to enter the 3D Santa, Aurora & Music",
+    364,
+    qrBoxY + 124
+  );
 
   // Primary Interactive Pill Button inside artwork
-  const btnGrad = ctx.createLinearGradient(364, qrBoxY + 150, w - 114, qrBoxY + 210);
-  btnGrad.addColorStop(0, "#fef3c7");
-  btnGrad.addColorStop(0.5, "#fcd34d");
-  btnGrad.addColorStop(1, "#f59e0b");
-  ctx.fillStyle = btnGrad;
+  if (isFree) {
+    ctx.fillStyle = "#ffffff";
+  } else {
+    const btnGrad = ctx.createLinearGradient(364, qrBoxY + 150, w - 114, qrBoxY + 210);
+    btnGrad.addColorStop(0, isVip ? "#fef9c3" : "#fef3c7");
+    btnGrad.addColorStop(0.5, isVip ? "#fde047" : "#fcd34d");
+    btnGrad.addColorStop(1, "#f59e0b");
+    ctx.fillStyle = btnGrad;
+  }
   ctx.beginPath();
   ctx.roundRect(364, qrBoxY + 152, w - 480, 62, 31);
   ctx.fill();
 
   ctx.fillStyle = "#090d16";
   ctx.textAlign = "center";
-  ctx.font = "bold 23px sans-serif";
-  ctx.fillText("✦ TAP TO OPEN LIVE 3D CARD →", 364 + (w - 480) / 2, qrBoxY + 184);
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText(
+    isVip ? "👑 OPEN ROYAL VIP 3D EXPERIENCE →" : "✦ TAP TO OPEN LIVE 3D CARD →",
+    364 + (w - 480) / 2,
+    qrBoxY + 184
+  );
 
   // Footer
-  ctx.fillStyle = "rgba(255,255,255,0.52)";
+  ctx.fillStyle = isFree ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.52)";
   ctx.font = "18px monospace";
-  ctx.fillText(shareUrl.replace(/^https?:\/\//, "").slice(0, 64), w / 2, h - 88);
+  ctx.fillText(
+    isFree
+      ? "MADE WITH SANTALIVE · FREE PREVIEW WATERMARK"
+      : shareUrl.replace(/^https?:\/\//, "").slice(0, 64),
+    w / 2,
+    h - 88
+  );
 
   return canvas;
 }

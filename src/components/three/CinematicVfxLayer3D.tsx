@@ -53,11 +53,13 @@ function sampleTextStars(
 function AuroraShaderCurtain({
   enabled,
   accentHex,
+  boost = 1.0,
   reducedMotion,
   burstTimeRef,
 }: {
   enabled: boolean;
   accentHex: string;
+  boost?: number;
   reducedMotion: boolean;
   burstTimeRef: React.MutableRefObject<number>;
 }) {
@@ -76,6 +78,7 @@ function AuroraShaderCurtain({
         uniforms: {
           uTime: { value: 0 },
           uBurst: { value: 0 },
+          uTierBoost: { value: boost },
           uAccent: { value: new THREE.Color(accentHex) },
         },
         vertexShader: /* glsl */ `
@@ -89,7 +92,7 @@ function AuroraShaderCurtain({
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: /* glsl */ `
-          uniform float uTime, uBurst;
+          uniform float uTime, uBurst, uTierBoost;
           uniform vec3 uAccent;
           varying vec2 vUv;
 
@@ -110,14 +113,18 @@ function AuroraShaderCurtain({
             vec3 col = mix(emerald, skyBlue, smoothstep(0.2, 0.65, vUv.y));
             col = mix(col, uAccent, 0.35 + 0.28 * uBurst);
 
-            float boost = 1.0 + uBurst * 1.3;
+            float boost = (1.0 + uBurst * 1.3) * uTierBoost;
             float a = edgeX * vert * curtain * shimmer * 0.28 * boost;
             if (a < 0.002) discard;
             gl_FragColor = vec4(col * a, a);
           }`,
       }),
-    [accentHex]
+    [accentHex, boost]
   );
+
+  useEffect(() => {
+    mat.uniforms.uTierBoost.value = boost;
+  }, [boost, mat]);
 
   useEffect(() => {
     return () => {
@@ -465,6 +472,58 @@ function FloatingLanterns3D({ reducedMotion, count = 8 }: { reducedMotion: boole
   );
 }
 
+/** Shooting Stars & Golden Meteor Showers in Upper Sky (2 for Premium, 5 for Royal VIP) */
+function ShootingStars3D({ count, reducedMotion }: { count: number; reducedMotion: boolean }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const streaks = useMemo(() => {
+    const arr: { x0: number; y0: number; z0: number; dx: number; dy: number; speed: number; phase: number; color: string }[] = [];
+    for (let i = 0; i < count; i++) {
+      arr.push({
+        x0: -14 + (i % 3) * 7,
+        y0: 10.5 + (i % 4) * 1.6,
+        z0: -18 - (i % 3) * 2.5,
+        dx: 16 + (i % 2) * 5,
+        dy: -5.5 - (i % 2) * 2.0,
+        speed: 0.32 + (i % 3) * 0.08,
+        phase: i * 1.4,
+        color: count >= 5 && i % 2 === 0 ? "#fef08a" : "#e0f2fe",
+      });
+    }
+    return arr;
+  }, [count]);
+
+  useFrame((state) => {
+    if (!groupRef.current || reducedMotion || count <= 0) return;
+    const t = state.clock.elapsedTime;
+    groupRef.current.children.forEach((child, idx) => {
+      const s = streaks[idx];
+      if (!s) return;
+      const cycle = ((t * s.speed + s.phase) % 2.4);
+      if (cycle > 0.75) {
+        child.visible = false;
+        return;
+      }
+      child.visible = true;
+      const u = cycle / 0.75;
+      child.position.set(s.x0 + s.dx * u, s.y0 + s.dy * u, s.z0);
+      const scaleFade = Math.sin(u * Math.PI);
+      child.scale.set(0.4 + scaleFade * 1.4, 1, 1);
+    });
+  });
+
+  if (reducedMotion || count <= 0) return null;
+  return (
+    <group ref={groupRef}>
+      {streaks.map((s, idx) => (
+        <mesh key={idx} rotation={[0, 0, Math.atan2(s.dy, s.dx)]} visible={false}>
+          <boxGeometry args={[1.6, 0.038, 0.038]} />
+          <meshBasicMaterial color={s.color} transparent opacity={0.92} blending={THREE.AdditiveBlending} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 export default function CinematicVfxLayer3D({
   headline,
   accentHex,
@@ -538,8 +597,14 @@ export default function CinematicVfxLayer3D({
       <AuroraShaderCurtain
         enabled={allowAurora}
         accentHex={accentHex}
+        boost={plan === "business" ? 1.45 : 1.0}
         reducedMotion={reducedMotion}
         burstTimeRef={burstTimeRef}
+      />
+
+      <ShootingStars3D
+        count={tier === "low" ? 0 : plan === "business" ? 5 : plan === "premium" ? 2 : 0}
+        reducedMotion={reducedMotion}
       />
 
       <StarConstellationTitle3D

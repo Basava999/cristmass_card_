@@ -108,7 +108,11 @@ export default function CardInsightsClient({
               onClick={async () => {
                 setExportBusy(true);
                 try {
-                  await downloadClickableCardPdf(card.content, `${window.location.origin}/c/${card.slug}`, card.slug);
+                  await downloadClickableCardPdf(
+                    { ...card.content, plan: card.plan },
+                    `${window.location.origin}/c/${card.slug}`,
+                    card.slug
+                  );
                 } finally {
                   setExportBusy(false);
                 }
@@ -129,7 +133,11 @@ export default function CardInsightsClient({
               onClick={async () => {
                 setExportBusy(true);
                 try {
-                  await downloadLuxuryPosterPng(card.content, `${window.location.origin}/c/${card.slug}`, card.slug);
+                  await downloadLuxuryPosterPng(
+                    { ...card.content, plan: card.plan },
+                    `${window.location.origin}/c/${card.slug}`,
+                    card.slug
+                  );
                 } finally {
                   setExportBusy(false);
                 }

@@ -86,10 +86,13 @@ export default function PublishCheckoutModal({
 
   useEffect(() => {
     if (!fullUrl) return;
-    renderLuxuryInvitationCanvas(content, fullUrl)
+    renderLuxuryInvitationCanvas(
+      { ...content, plan: selectedPlan, customBrandName: content.customBrandName },
+      fullUrl
+    )
       .then((c) => setPreviewThumb(c.toDataURL("image/jpeg", 0.85)))
       .catch(() => {});
-  }, [content, fullUrl]);
+  }, [content, fullUrl, selectedPlan]);
 
   useEffect(() => {
     fetch("/api/auth/session")
@@ -307,7 +310,7 @@ export default function PublishCheckoutModal({
     if (!publishedCard || !fullUrl) return;
     setExportingKind("pdf");
     try {
-      await downloadClickableCardPdf(content, fullUrl, publishedCard.slug);
+      await downloadClickableCardPdf({ ...content, plan: selectedPlan }, fullUrl, publishedCard.slug);
     } finally {
       setExportingKind(null);
     }
@@ -339,7 +342,7 @@ export default function PublishCheckoutModal({
     if (!publishedCard || !fullUrl) return;
     setExportingKind("png");
     try {
-      await downloadLuxuryPosterPng(content, fullUrl, publishedCard.slug);
+      await downloadLuxuryPosterPng({ ...content, plan: selectedPlan }, fullUrl, publishedCard.slug);
     } finally {
       setExportingKind(null);
     }
@@ -349,7 +352,7 @@ export default function PublishCheckoutModal({
     if (!publishedCard || !fullUrl) return;
     setExportingKind("wa");
     try {
-      await shareCardImageToWhatsApp(content, fullUrl, publishedCard.slug);
+      await shareCardImageToWhatsApp({ ...content, plan: selectedPlan }, fullUrl, publishedCard.slug);
     } finally {
       setExportingKind(null);
     }
@@ -592,26 +595,43 @@ export default function PublishCheckoutModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {(["free", "basic", "premium", "business"] as PlanId[]).map((pid) => {
                 const p = plans[pid];
                 const active = selectedPlan === pid;
+                const vfxLine =
+                  pid === "free"
+                    ? "Static Lite · Watermark"
+                    : pid === "basic"
+                      ? "2-Deer Sky Sleigh · No Watermark"
+                      : pid === "premium"
+                        ? "4-Deer + Rudolph · Aurora · Voice"
+                        : "👑 6-Deer Royal Guard · Portal · Sparklers";
                 return (
                   <button
                     key={pid}
                     type="button"
                     onClick={() => setSelectedPlan(pid)}
                     className={`rounded-2xl border p-3 text-left transition ${
-                      active ? "border-amber-300 bg-amber-300/15" : "border-white/12 bg-white/5 hover:bg-white/10"
+                      active
+                        ? pid === "business"
+                          ? "border-amber-300 bg-gradient-to-br from-amber-300/25 via-rose-950/35 to-amber-500/15 shadow-[0_0_24px_rgba(251,191,36,0.22)]"
+                          : "border-amber-300 bg-amber-300/15"
+                        : pid === "business"
+                          ? "border-amber-300/35 bg-amber-300/[0.06] hover:bg-amber-300/15"
+                          : "border-white/12 bg-white/5 hover:bg-white/10"
                     }`}
                   >
-                    <p className="text-xs font-semibold text-white">{p.name}</p>
-                    <p className="mt-0.5 font-serif text-lg text-amber-200">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-xs font-semibold text-white">{p.name}</p>
+                      <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-200">
+                        {p.durationDays}d
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-serif text-lg font-bold text-amber-200">
                       {p.priceInr === 0 ? "Free" : `₹${p.priceInr}`}
                     </p>
-                    <p className="text-[10px] text-white/60">
-                      {p.durationDays} days · {p.watermark ? "Watermark" : "No Watermark"}
-                    </p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-white/70">{vfxLine}</p>
                   </button>
                 );
               })}

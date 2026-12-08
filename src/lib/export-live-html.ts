@@ -100,8 +100,39 @@ export async function buildStandaloneLiveCardHtml(
     accentHex: theme.accentHex,
     skyTop: theme.skyTop,
     skyBottom: theme.skyBottom,
+    customBrandName: content.customBrandName || "",
     stars: starSeeds,
   };
+
+  const isFreePlan = plan === "free";
+  const isBasicPlan = plan === "basic";
+  const isVipPlan = plan === "business";
+  const vipBrand = escapeHtml((content.customBrandName || "ROYAL VIP EDITION").toUpperCase());
+  const sealGlyph = isVipPlan ? "👑" : isBasicPlan ? "✧" : "✦";
+  const openBtnLabel = isFreePlan
+    ? "Open Free Preview →"
+    : isBasicPlan
+      ? "Watch Santa's Sleigh Arrive ✧"
+      : isVipPlan
+        ? "Unseal Royal VIP Sky Delivery 👑"
+        : "Look Up & Watch Santa Arrive ✦";
+  const flightLabel = isVipPlan
+    ? "👑 Royal Guard 6-Reindeer Sleigh descending through the 24K Moon Portal…"
+    : isBasicPlan
+      ? "🛷 Santa's 2-Reindeer Sleigh is arriving with your card…"
+      : "🛷 Santa is flying down from the moonlit sky with your gift…";
+  const giftCtaLabel = isFreePlan
+    ? "🎁 Open Gift & Read Message"
+    : isBasicPlan
+      ? "🎁 Tap Santa's Gift to Open Card ✧"
+      : isVipPlan
+        ? "👑 Unwrap Your Royal VIP Gift & Collector's Card ✦"
+        : "🎁 Tap Santa's Glowing Gift & Card to Open ✦";
+  const hudBadge = isFreePlan
+    ? "✦ Made with SantaLive (Free Preview)"
+    : isVipPlan
+      ? `👑 Royal VIP · ${escapeHtml(content.customBrandName || content.senderName)}`
+      : `✦ ${escapeHtml(content.senderName)} · 3D Card`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -132,6 +163,21 @@ export async function buildStandaloneLiveCardHtml(
   .seal{margin:22px auto 0;width:76px;height:76px;border-radius:999px;border:2px solid #fef3c7;background:radial-gradient(circle at 30% 30%,#fff8d1,#f5c451 50%,#92400e);color:#1c1104;font-size:28px;font-weight:700;cursor:pointer;box-shadow:0 0 42px rgba(251,191,36,.6);}
   .btn-main{margin-top:16px;width:100%;min-height:48px;border-radius:999px;border:none;background:linear-gradient(90deg,#fef3c7,#fcd34d,#f59e0b);color:#090d16;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 0 28px rgba(251,191,36,.4);}
 
+  /* Tiered Visual Escalation (.tier-free -> .tier-basic -> .tier-premium -> .tier-business) */
+  body.tier-free .card-shell,body.tier-free .modal-card{border:1px solid rgba(255,255,255,.16);background:#0b101d;box-shadow:0 16px 40px rgba(0,0,0,.65);}
+  body.tier-free .flap,body.tier-free .seal{display:none;}
+  body.tier-free .card-inner{border-color:rgba(255,255,255,.1);padding:28px 22px;}
+  body.tier-free .btn-main,body.tier-free .gift-cta{background:#f8fafc;color:#090d16;box-shadow:none;animation:none;border:none;}
+  body.tier-basic .card-shell{border-color:rgba(226,232,240,.42);box-shadow:0 24px 68px rgba(0,0,0,.85);}
+  body.tier-basic .seal{width:64px;height:64px;font-size:22px;background:radial-gradient(circle at 30% 30%,#f8fafc,#cbd5e1 55%,#64748b);border-color:#e2e8f0;box-shadow:0 0 22px rgba(203,213,225,.35);}
+  body.tier-premium .card-shell::after,body.tier-business .card-shell::after{content:"";position:absolute;top:0;bottom:0;left:-45%;width:35%;background:linear-gradient(90deg,transparent,rgba(254,243,199,.18),transparent);transform:skewX(-22deg);animation:foilSweep 4.2s ease-in-out infinite;pointer-events:none;z-index:6;}
+  @keyframes foilSweep{0%{left:-45%}45%,100%{left:135%}}
+  body.tier-business .card-shell{border:2px solid rgba(253,224,71,.88);background:radial-gradient(circle at top,#45101f 0%,var(--bot) 48%,#07050c 100%);box-shadow:0 34px 110px rgba(0,0,0,.95),0 0 74px rgba(251,191,36,.36);}
+  body.tier-business .card-inner{border:1.5px solid rgba(253,224,71,.62);box-shadow:inset 0 0 34px rgba(251,191,36,.15);}
+  body.tier-business .seal{width:84px;height:84px;border:2px solid #fef9c3;background:radial-gradient(circle at 30% 25%,#fffbeb,#fde047 45%,#b45309);box-shadow:0 0 54px rgba(253,224,71,.78);}
+  body.tier-business .modal-card{border:2px solid rgba(253,224,71,.85);background:radial-gradient(circle at top,rgba(251,191,36,.26),#140914 50%,#07050c 100%);box-shadow:0 36px 120px rgba(0,0,0,.95),0 0 75px rgba(251,191,36,.32);}
+  .vip-pill{display:inline-block;margin-bottom:8px;padding:4px 12px;border-radius:999px;border:1px solid rgba(253,224,71,.65);background:rgba(251,191,36,.18);color:#fef08a;font-size:10px;font-weight:800;letter-spacing:.22em;}
+
   /* Flight & Interactive Gift Prompt */
   .hud-top{position:fixed;top:12px;left:12px;right:12px;z-index:20;display:flex;justify-content:space-between;pointer-events:none;}
   .pill{pointer-events:auto;border-radius:999px;border:1px solid rgba(253,230,138,.38);background:rgba(5,7,15,.68);color:#fef3c7;padding:8px 14px;font-size:12px;backdrop-filter:blur(10px);cursor:pointer;text-decoration:none;}
@@ -153,7 +199,7 @@ export async function buildStandaloneLiveCardHtml(
   .qr-wrap svg{width:100%;height:auto;display:block;}
 </style>
 </head>
-<body>
+<body class="tier-${plan}">
 <canvas id="stage"></canvas>
 
 <div id="env">
@@ -161,39 +207,42 @@ export async function buildStandaloneLiveCardHtml(
     <div class="card-shell" id="tiltCard">
       <div class="flap"></div>
       <div class="card-inner">
-        <p class="eyebrow">✦ Special 3D Sky Delivery · For ${escapeHtml(content.recipientName)}</p>
+        ${isVipPlan ? `<div class="vip-pill">👑 ${vipBrand}</div>` : ""}
+        <p class="eyebrow">${isFreePlan ? "SantaLive Free Preview" : isBasicPlan ? `✧ Delivery For ${escapeHtml(content.recipientName)} ✧` : `✦ Special 3D Sky Delivery · For ${escapeHtml(content.recipientName)}`}</p>
         <h1>${escapeHtml(content.title)}</h1>
         <div class="rule"></div>
         <p class="from">From <strong style="color:#fde68a">${escapeHtml(content.senderName)}</strong></p>
-        <button type="button" class="seal" id="openBtnSeal" aria-label="Watch Santa arrive">✦</button>
-        <button type="button" class="btn-main" id="openBtnMain">Look Up &amp; Watch Santa Arrive ✦</button>
+        <button type="button" class="seal" id="openBtnSeal" aria-label="Watch Santa arrive">${sealGlyph}</button>
+        <button type="button" class="btn-main" id="openBtnMain">${openBtnLabel}</button>
       </div>
     </div>
   </div>
 </div>
 
 <div class="hud-top">
-  <span class="pill">✦ SantaLive 3D · Drag Sky</span>
-  <button type="button" class="pill" id="muteBtn">🔊 Music On</button>
+  <span class="pill">${hudBadge}</span>
+  <button type="button" class="pill" id="muteBtn">${isFreePlan ? "✦ Static Lite" : "🔊 Music On"}</button>
 </div>
 
-<div class="flight-note" id="flightNote">🛷 Santa is flying down from the moonlit sky with your gift…</div>
+<div class="flight-note" id="flightNote">${flightLabel}</div>
 
 <div class="gift-cta-wrap" id="giftCtaWrap">
-  <button type="button" class="gift-cta" id="giftCtaBtn">🎁 Tap Santa&apos;s Glowing Gift &amp; Card to Open ✦</button>
+  <button type="button" class="gift-cta" id="giftCtaBtn">${giftCtaLabel}</button>
 </div>
 
 <div class="dock" id="dock">
   <button type="button" class="pill" id="dockCardBtn" style="background:var(--acc);color:#090d16;font-weight:700;">🎁 Open Card &amp; Event Pass</button>
-  <button type="button" class="pill" id="fireworkBtn">✨ Fireworks</button>
+  ${!isFreePlan ? `<button type="button" class="pill" id="fireworkBtn">✨ Fireworks</button>` : ""}
 </div>
 
 <div class="modal" id="detailsModal">
   <div class="modal-card">
-    <p class="eyebrow">✦ Unwrapped For ${escapeHtml(content.recipientName)} ✦</p>
+    ${isVipPlan ? `<div class="vip-pill">👑 ${vipBrand}</div>` : ""}
+    <p class="eyebrow">${isFreePlan ? `For ${escapeHtml(content.recipientName)}` : `✦ Unwrapped For ${escapeHtml(content.recipientName)} ✦`}</p>
     <h2 style="margin-top:8px;font-family:Georgia,serif;font-size:30px;">${escapeHtml(content.title)}</h2>
     <div class="msg-box">${safeMsg.html}</div>
     <p style="margin-top:10px;font-family:Georgia,serif;font-style:italic;color:#fde68a;">— With love, ${escapeHtml(content.senderName)}</p>
+    ${isFreePlan ? `<p style="margin-top:8px;font-size:11px;color:rgba(255,255,255,.55);">Made with SantaLive · Free Preview Watermark</p>` : ""}
 
     ${(content.eventDateTime || content.venueName || content.addressText || content.dressCode) ? `
     <div style="margin-top:16px;border-radius:18px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.04);padding:14px;text-align:left;font-size:13px;line-height:1.5;">
@@ -237,10 +286,10 @@ export async function buildStandaloneLiveCardHtml(
   let drag = null;
 
   env.addEventListener("pointermove", function(e){
-    if(e.pointerType !== "mouse") return;
+    if(DATA.plan === "free" || e.pointerType !== "mouse") return;
     const r = tiltCard.getBoundingClientRect();
-    const rx = -((e.clientY - r.top) / r.height - 0.5) * 11;
-    const ry = ((e.clientX - r.left) / r.width - 0.5) * 13;
+    const rx = -((e.clientY - r.top) / r.height - 0.5) * (DATA.plan === "business" ? 15 : 11);
+    const ry = ((e.clientX - r.left) / r.width - 0.5) * (DATA.plan === "business" ? 17 : 13);
     tiltCard.style.transform = "rotateX(" + rx + "deg) rotateY(" + ry + "deg)";
   });
 
@@ -416,6 +465,28 @@ export async function buildStandaloneLiveCardHtml(
       ctx.fillStyle = "#fff8dc"; ctx.beginPath(); ctx.arc(mp[0], mp[1], mr, 0, 6.283); ctx.fill();
     }
 
+    // 4b. Animated Shooting Star / Comet Streaks (2 Premium, 5 Royal VIP)
+    const cometCount = DATA.plan === "business" ? 5 : DATA.plan === "premium" ? 2 : 0;
+    if(cometCount > 0){
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for(let c = 0; c < cometCount; c++){
+        const per = 4.2 + c * 0.65;
+        const cyc = ((t + c * 1.15) % per) / per;
+        if(cyc < 0.3){
+          const k = cyc / 0.3;
+          const sx = W * (c % 2 === 0 ? 0.1 + k * 0.72 : 0.9 - k * 0.72);
+          const sy = H * (0.12 + c * 0.05 + k * 0.16);
+          const dir = c % 2 === 0 ? -1 : 1;
+          const g = ctx.createLinearGradient(sx, sy, sx + dir * 70 * dpr, sy - 22 * dpr);
+          g.addColorStop(0, "rgba(255,251,235," + (1 - k * 0.5) + ")");
+          g.addColorStop(1, "rgba(253,230,138,0)");
+          ctx.strokeStyle = g; ctx.lineWidth = (DATA.plan === "business" ? 3 : 2) * dpr;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dir * 70 * dpr, sy - 22 * dpr); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // 5. Star-Swirl Written Title (Premium & Royal VIP)
     const prog = openAt < 0 ? 0.2 : Math.min(1, (t - openAt) / 2.6);
     const ease = prog * prog * (3 - 2 * prog);
@@ -540,6 +611,36 @@ export async function buildStandaloneLiveCardHtml(
         const gx = W * 0.5, gy = H * 0.68 + (isFree ? 0 : Math.sin(t * 2.5) * 6 * dpr);
         const gSize = 44 * dpr * k;
 
+        // Royal VIP Crimson-Gold Starlight Carpet + Flickering Path Lanterns
+        if(isVip){
+          ctx.fillStyle = "rgba(136,19,55,.88)";
+          ctx.beginPath();
+          ctx.moveTo(W * 0.44, H * 0.65); ctx.lineTo(W * 0.56, H * 0.65);
+          ctx.lineTo(W * 0.62, H * 0.94); ctx.lineTo(W * 0.38, H * 0.94);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = "#fde047"; ctx.lineWidth = 3 * dpr; ctx.stroke();
+          for(let l = 0; l < 4; l++){
+            const ly = H * (0.69 + l * 0.068);
+            const lxOff = W * (0.075 + l * 0.015);
+            [W * 0.5 - lxOff, W * 0.5 + lxOff].forEach(function(lx, si){
+              const pulse = 3.2 + Math.sin(t * 5 + l + si) * 1.1;
+              ctx.fillStyle = "#fef08a";
+              ctx.beginPath(); ctx.arc(lx, ly, pulse * dpr, 0, 6.283); ctx.fill();
+            });
+          }
+        }
+
+        // Gift-Open Rising Golden Light Pillar (Premium & Royal VIP)
+        if(giftOpened && (DATA.plan === "premium" || isVip)){
+          const pg = ctx.createLinearGradient(gx, gy, gx, gy - gSize * 4.8);
+          pg.addColorStop(0, isVip ? "rgba(254,240,138,.6)" : "rgba(253,230,138,.4)");
+          pg.addColorStop(1, "rgba(253,230,138,0)");
+          ctx.save(); ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = pg;
+          ctx.fillRect(gx - gSize * 0.55, gy - gSize * 4.8, gSize * 1.1, gSize * 4.8);
+          ctx.restore();
+        }
+
         if(!isFree){
           const hg = ctx.createRadialGradient(gx, gy, 4, gx, gy, gSize * (isVip ? 2.4 : 1.9));
           hg.addColorStop(0, isVip ? "rgba(254,240,138,.7)" : "rgba(253,230,138,.55)");
@@ -603,7 +704,7 @@ export async function buildStandaloneLiveCardHtml(
       env.classList.add("hide");
       flightNote.classList.add("show");
       openAt = performance.now() / 1000;
-      playFestiveMusic();
+      if(DATA.plan === "premium" || DATA.plan === "business") playFestiveMusic();
     }, 600);
   }
 
@@ -619,9 +720,11 @@ export async function buildStandaloneLiveCardHtml(
   document.getElementById("openBtnMain").onclick = startSkyArrival;
   document.getElementById("giftCtaBtn").onclick = unwrapGiftAndShowCard;
   document.getElementById("dockCardBtn").onclick = function(){ modal.classList.add("show"); };
-  document.getElementById("fireworkBtn").onclick = launchFireworks;
+  const fwBtn = document.getElementById("fireworkBtn");
+  if(fwBtn) fwBtn.onclick = launchFireworks;
   document.getElementById("closeModalBtn").onclick = function(){ modal.classList.remove("show"); };
   document.getElementById("muteBtn").onclick = function(){
+    if(DATA.plan === "free") return;
     muted = !muted;
     document.getElementById("muteBtn").textContent = muted ? "🔇 Muted" : "🔊 Music On";
   };

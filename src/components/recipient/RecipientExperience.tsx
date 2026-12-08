@@ -306,8 +306,18 @@ export default function RecipientExperience({
       {/* Sky Arrival Flight Banner */}
       {started && !introDone && (
         <div className="pointer-events-none fixed inset-x-4 top-16 z-20 flex justify-center">
-          <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-amber-300/45 bg-black/65 px-4 py-2 text-xs text-amber-100 shadow-lg backdrop-blur-md">
-            <span>🛷 Santa is flying down from the moonlit sky with your gift…</span>
+          <div
+            className={`pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-xs shadow-lg backdrop-blur-md ${
+              activeCard.plan === "business"
+                ? "border border-amber-300/75 bg-gradient-to-r from-amber-500/25 via-black/75 to-amber-500/25 text-amber-100"
+                : "border border-amber-300/45 bg-black/65 text-amber-100"
+            }`}
+          >
+            <span>
+              {activeCard.plan === "business"
+                ? "👑 Royal Guard 6-Reindeer Sleigh descending through the 24K Moon Portal…"
+                : "🛷 Santa is flying down from the moonlit sky with your gift…"}
+            </span>
             <button
               type="button"
               onClick={handleIntroComplete}
@@ -323,6 +333,7 @@ export default function RecipientExperience({
       {started && showScroll && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-20 px-3 sm:top-20">
           <MagicalScrollOverlay
+            plan={activeCard.plan}
             content={activeCard.content}
             onReplayVoice={replayVoice}
             onContinue={() => {
@@ -339,12 +350,26 @@ export default function RecipientExperience({
           <button
             type="button"
             onClick={unwrapGiftAndOpenCard}
-            className="pointer-events-auto min-h-14 animate-bounce rounded-full border-2 border-amber-100/80 bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-[0_0_40px_rgba(251,191,36,0.65)] transition hover:scale-105"
+            className={`pointer-events-auto min-h-14 rounded-full px-6 py-3 text-sm font-extrabold transition ${
+              activeCard.plan === "free"
+                ? "bg-white text-slate-950 shadow-lg hover:bg-white/90"
+                : activeCard.plan === "basic"
+                  ? "border border-amber-200/70 bg-amber-200 text-slate-950 shadow-xl hover:bg-amber-100"
+                  : activeCard.plan === "business"
+                    ? "animate-bounce border-2 border-yellow-100 bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-500 text-slate-950 shadow-[0_0_52px_rgba(251,191,36,0.85)] hover:scale-105"
+                    : "animate-bounce border-2 border-amber-100/80 bg-gradient-to-r from-amber-200 via-amber-300 to-amber-400 text-slate-950 shadow-[0_0_40px_rgba(251,191,36,0.65)] hover:scale-105"
+            }`}
           >
-            🎁 Tap Santa&apos;s Glowing Gift &amp; Card to Open Your Message ✦
+            {activeCard.plan === "free"
+              ? "🎁 Open Gift & Read Message"
+              : activeCard.plan === "basic"
+                ? "🎁 Tap Santa's Gift to Open Card ✧"
+                : activeCard.plan === "business"
+                  ? "👑 Unwrap Your Royal VIP Gift & Collector's Card ✦"
+                  : "🎁 Tap Santa's Glowing Gift & Card to Open Your Message ✦"}
           </button>
           <p className="rounded-full bg-black/55 px-3 py-1 text-[11px] text-amber-100/85 backdrop-blur-md">
-            Or click directly on the glowing red &amp; gold gift box in 3D
+            Or click directly on the glowing gift box in 3D
           </p>
         </div>
       )}
@@ -399,9 +424,14 @@ export default function RecipientExperience({
       {cardModalOpen && (
         <UnifiedCardMasterpieceModal
           slug={activeCard.slug}
+          plan={activeCard.plan}
           content={activeCard.content}
           shareUrl={shareUrl}
           onReplayVoice={replayVoice}
+          onLaunchFireworks={() => {
+            setBurstNonce((n) => n + 1);
+            playSparkleChime();
+          }}
           onClose={() => setCardModalOpen(false)}
         />
       )}

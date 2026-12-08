@@ -173,15 +173,37 @@ async function run() {
   assert.ok(exportedHtml.html.includes("startSkyArrival") && exportedHtml.html.includes("giftScreenHit"), "Standalone HTML must execute sky-arrival gift handoff");
   assert.ok(fs.existsSync(path.join(process.cwd(), "src", "components", "three", "SantaSkyArrivalRig3D.tsx")), "SantaSkyArrivalRig3D.tsx must exist");
   assert.ok(fs.existsSync(path.join(process.cwd(), "src", "components", "recipient", "UnifiedCardMasterpieceModal.tsx")), "UnifiedCardMasterpieceModal.tsx must exist");
-  console.log("✓ [8/9] Clickable WhatsApp Invitation PDF, Zero-Dependency 3D HTML & Sky-Arrival Gift Rig verified");
+  const exportedFree = await buildStandaloneLiveCardHtml(samples[0].content, {
+    shareUrl: targetUrl,
+    slug: "snowy-party",
+    plan: "free",
+  });
+  assert.ok(exportedFree.html.includes('class="tier-free"'), "Free tier HTML must emit tier-free class");
+
+  const exportedVip = await buildStandaloneLiveCardHtml(
+    { ...samples[0].content, customBrandName: "Royal Studio" },
+    {
+      shareUrl: targetUrl,
+      slug: "snowy-party",
+      plan: "business",
+    }
+  );
+  assert.ok(exportedVip.html.includes('class="tier-business"') && exportedVip.html.includes("ROYAL STUDIO"), "VIP HTML must emit tier-business and custom brand");
+  console.log("✓ [8/9] Clickable WhatsApp Invitation PDF, Tiered Zero-Dependency 3D HTML & Sky-Arrival Gift Rig verified");
 
   // 9. Stateless Card Token round-trip check
-  const token = encodeStatelessCardToken(samples[0].content, samples[0].theme, samples[0].plan);
-  assert.ok(token.length > 20 && !token.includes("+") && !token.includes("/"), "Token must be URL-safe Base64URL");
-  const decoded = decodeStatelessCardToken(token, samples[0].slug);
+  const vipToken = encodeStatelessCardToken(
+    { ...samples[0].content, customBrandName: "Royal Studio" },
+    samples[0].theme,
+    "business"
+  );
+  assert.ok(vipToken.length > 20 && !vipToken.includes("+") && !vipToken.includes("/"), "Token must be URL-safe Base64URL");
+  const decoded = decodeStatelessCardToken(vipToken, samples[0].slug);
   assert.ok(decoded !== null, "Stateless token must decode cleanly");
   assert.equal(decoded?.content.title, samples[0].content.title);
   assert.equal(decoded?.theme, samples[0].theme);
+  assert.equal(decoded?.plan, "business");
+  assert.equal(decoded?.content.customBrandName, "Royal Studio");
   console.log("✓ [9/9] Stateless Vercel URL-safe card token round-trip verified");
 
     console.log("\nAll 9 verification checks passed cleanly!");

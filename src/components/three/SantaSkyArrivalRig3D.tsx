@@ -11,6 +11,72 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Crimson & 24K Gold Unrolling Starlight Carpet + Flickering Stage Lanterns (Royal VIP tier) */
+function RoyalStarlightCarpet3D({
+  visible,
+  arrivalProgress,
+  reducedMotion,
+}: {
+  visible: boolean;
+  arrivalProgress: number;
+  reducedMotion: boolean;
+}) {
+  const carpetRef = useRef<THREE.Group>(null);
+  const bulbsRef = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    if (!visible) return;
+    const p = reducedMotion ? 1 : smoothstep(0.74, 0.96, arrivalProgress);
+    if (carpetRef.current) {
+      carpetRef.current.visible = p > 0.01;
+      carpetRef.current.scale.set(1, 1, Math.max(0.001, p));
+    }
+    if (bulbsRef.current && !reducedMotion) {
+      const t = state.clock.elapsedTime;
+      bulbsRef.current.children.forEach((c, idx) => {
+        const s = 0.85 + Math.sin(t * 5.2 + idx * 1.3) * 0.18;
+        c.scale.setScalar(s);
+      });
+    }
+  });
+
+  if (!visible) return null;
+  const postZs = [0.1, 0.85, 1.6, 2.35];
+  return (
+    <group ref={carpetRef} position={[0, 0.025, 1.25]} visible={false}>
+      {/* Velvet Crimson Runway */}
+      <mesh>
+        <boxGeometry args={[1.48, 0.026, 3.15]} />
+        <meshStandardMaterial color="#7f1d1d" roughness={0.62} metalness={0.12} />
+      </mesh>
+      {/* Twin 24K Gold Border Trim */}
+      {[-0.76, 0.76].map((x, idx) => (
+        <mesh key={idx} position={[x, 0.012, 0]}>
+          <boxGeometry args={[0.065, 0.036, 3.18]} />
+          <meshStandardMaterial color="#f5c451" metalness={0.95} roughness={0.14} />
+        </mesh>
+      ))}
+      {/* 8 Flanking Stage Lantern Posts */}
+      <group ref={bulbsRef}>
+        {postZs.flatMap((pz, ri) =>
+          [-0.9, 0.9].map((px, si) => (
+            <group key={`${ri}-${si}`} position={[px, 0, pz - 1.25]}>
+              <mesh position={[0, 0.16, 0]}>
+                <cylinderGeometry args={[0.02, 0.03, 0.32, 8]} />
+                <meshStandardMaterial color="#d97706" metalness={0.9} roughness={0.2} />
+              </mesh>
+              <mesh position={[0, 0.34, 0]}>
+                <sphereGeometry args={[0.055, 8, 8]} />
+                <meshBasicMaterial color="#fef08a" />
+              </mesh>
+            </group>
+          ))
+        )}
+      </group>
+    </group>
+  );
+}
+
 /** Royal 24K Golden Moon Portal Shader behind sky descent (Royal VIP tier) */
 function RoyalMoonPortal3D({ visible }: { visible: boolean }) {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -221,6 +287,20 @@ export default function SantaSkyArrivalRig3D({
     return new THREE.TubeGeometry(curve, 24, 0.045, 8, false);
   }, []);
 
+  // Twin Golden Wing-Trail Ribbons for Royal VIP Sky Flight
+  const { leftRibbonGeom, rightRibbonGeom } = useMemo(() => {
+    const mkRibbon = (side: number) => {
+      const c = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.62, 0.18, -0.9),
+        new THREE.Vector3(side * 0.85, 0.34, -2.5),
+        new THREE.Vector3(side * 0.55, 0.45, -4.6),
+        new THREE.Vector3(side * 1.15, 0.25, -7.2),
+      ]);
+      return new THREE.TubeGeometry(c, 28, 0.042, 6, false);
+    };
+    return { leftRibbonGeom: mkRibbon(-1), rightRibbonGeom: mkRibbon(1) };
+  }, []);
+
   // 180-particle glowing flight stardust trail attached behind sleigh
   const trailGeom = useMemo(() => {
     const count = 180;
@@ -260,10 +340,12 @@ export default function SantaSkyArrivalRig3D({
     return () => {
       sleighSideGeom.dispose();
       runnerGeom.dispose();
+      leftRibbonGeom.dispose();
+      rightRibbonGeom.dispose();
       trailGeom.dispose();
       sparkGeom.dispose();
     };
-  }, [sleighSideGeom, runnerGeom, trailGeom, sparkGeom]);
+  }, [sleighSideGeom, runnerGeom, leftRibbonGeom, rightRibbonGeom, trailGeom, sparkGeom]);
 
   const openedTimeRef = useRef(-1);
 
@@ -426,9 +508,29 @@ export default function SantaSkyArrivalRig3D({
       {/* Royal VIP Twin Cold Sparkler Fountains Flanking Stage */}
       <StageSparkFountains3D enabled={isVip && !reducedMotion} />
 
+      {/* Royal VIP Unrolling Velvet & 24K Gold Starlight Carpet */}
+      <RoyalStarlightCarpet3D visible={isVip} arrivalProgress={arrivalProgress} reducedMotion={reducedMotion} />
+
       {/* Hero Sculpted Baroque Sky Sleigh + Tiered Reindeer Team + Stardust Ribbon */}
       <group ref={sleighGroupRef} position={[-11.5, 11.8, -20.5]} visible={plan !== "free"}>
         <pointLight position={[0, 1.1, 0]} color="#ffcf75" intensity={isVip ? 11 : 8} distance={12} />
+
+        {/* Twin Golden Light-Ribbon Contrails during Sky Descent (Royal VIP) */}
+        {isVip && arrivalProgress < 0.84 && (
+          <group>
+            {[leftRibbonGeom, rightRibbonGeom].map((g, idx) => (
+              <mesh key={idx} geometry={g}>
+                <meshBasicMaterial
+                  color="#fde047"
+                  transparent
+                  opacity={Math.max(0, 0.65 * (1 - arrivalProgress / 0.84))}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                />
+              </mesh>
+            ))}
+          </group>
+        )}
 
         {/* Stardust Comet Trail (visible during sky descent for Paid plans) */}
         {(plan === "premium" || plan === "business") && arrivalProgress < 0.8 && (
@@ -715,6 +817,21 @@ export default function SantaSkyArrivalRig3D({
           <boxGeometry args={[0.13, 0.53, 0.66]} />
           <meshStandardMaterial color={accentHex} metalness={0.85} roughness={0.2} />
         </mesh>
+
+        {/* Gift-Open Additive Radiant Light Pillar (Premium & Royal VIP) */}
+        {giftOpened && (plan === "premium" || isVip) && (
+          <mesh position={[0, 1.15, 0]}>
+            <cylinderGeometry args={[0.45, 0.24, 2.3, 24, 1, true]} />
+            <meshBasicMaterial
+              color={isVip ? "#fef08a" : accentHex}
+              transparent
+              opacity={isVip ? 0.34 : 0.22}
+              side={THREE.DoubleSide}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
 
         {/* Hinged Lid + Golden Bow */}
         <group ref={lidRef} position={[0, 0.26, -0.32]}>

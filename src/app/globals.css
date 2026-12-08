@@ -38,12 +38,56 @@ body {
   }
 }
 
+@keyframes goldSheen {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  45%, 100% {
+    transform: translateX(240%) skewX(-24deg);
+  }
+}
+
+@keyframes royalAuraSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes unsealFlare {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
 .animate-float {
   animation: gentleFloat 4.5s ease-in-out infinite;
 }
 
+.animate-gold-sheen {
+  animation: goldSheen 4.4s ease-in-out infinite;
+}
+
+.animate-royal-spin {
+  animation: royalAuraSpin 11s linear infinite;
+}
+
+.animate-unseal-flare {
+  animation: unsealFlare 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-float {
+  .animate-float,
+  .animate-gold-sheen,
+  .animate-royal-spin,
+  .animate-unseal-flare {
     animation: none;
   }
 }

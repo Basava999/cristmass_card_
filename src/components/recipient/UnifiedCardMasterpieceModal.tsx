@@ -3,22 +3,39 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
-import type { CardContent } from "@/lib/types";
+import type { CardContent, PlanId } from "@/lib/types";
 import { buildUpiDeepLink, getPartnerVoucherStatus } from "@/lib/vouchers";
+
+function ModalCornerSvg({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} fill="none" aria-hidden>
+      <path d="M3 33 C3 15, 15 3, 33 3" stroke="#fde68a" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="7" cy="7" r="2.2" fill="#fef08a" />
+    </svg>
+  );
+}
 
 export default function UnifiedCardMasterpieceModal({
   slug,
+  plan = "premium",
   content,
   shareUrl,
   onReplayVoice,
+  onLaunchFireworks,
   onClose,
 }: {
   slug: string;
+  plan?: PlanId;
   content: CardContent;
   shareUrl: string;
   onReplayVoice: () => void;
+  onLaunchFireworks?: () => void;
   onClose: () => void;
 }) {
+  const isFree = plan === "free";
+  const isBasic = plan === "basic";
+  const isPremium = plan === "premium";
+  const isVip = plan === "business";
   const qrRef = useRef<HTMLCanvasElement>(null);
   const scratchCanvasRef = useRef<HTMLCanvasElement>(null);
   const scratchedPct = useRef(0);
@@ -35,6 +52,7 @@ export default function UnifiedCardMasterpieceModal({
   const [replyMsg, setReplyMsg] = useState("");
   const [replySent, setReplySent] = useState(false);
   const [reported, setReported] = useState(false);
+  const [finaleLaunched, setFinaleLaunched] = useState(false);
 
   useEffect(() => {
     if (!qrRef.current || !shareUrl) return;
@@ -176,49 +194,150 @@ export default function UnifiedCardMasterpieceModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-[32px] border border-amber-300/55 bg-[radial-gradient(circle_at_top,rgba(251,191,36,0.16),rgba(13,10,20,0.96)_52%)] p-[10px] text-white shadow-[0_32px_100px_rgba(0,0,0,0.92)]"
+        className={`relative max-h-[92dvh] w-full max-w-xl overflow-y-auto text-white ${
+          isFree
+            ? "rounded-3xl border border-white/15 bg-[#0b0e18] p-2 shadow-2xl"
+            : isBasic
+              ? "rounded-[28px] border border-amber-200/35 bg-[#0b0a16]/95 p-2 shadow-2xl"
+              : isVip
+                ? "overflow-hidden rounded-[34px] p-[2px] shadow-[0_38px_120px_rgba(0,0,0,0.94),0_0_80px_rgba(251,191,36,0.3)]"
+                : "rounded-[32px] border border-amber-300/55 bg-[radial-gradient(circle_at_top,rgba(251,191,36,0.16),rgba(13,10,20,0.96)_52%)] p-[10px] shadow-[0_32px_100px_rgba(0,0,0,0.92)]"
+        }`}
       >
-        <div className="relative rounded-[24px] border border-amber-200/30 p-5 sm:p-7">
+        {isVip && (
+          <div
+            aria-hidden
+            className="animate-royal-spin pointer-events-none absolute -inset-[55%] opacity-85"
+            style={{
+              background: "conic-gradient(from 0deg, #f59e0b, #fef08a, #78350f, #fde68a, #b45309, #fffbeb, #f59e0b)",
+            }}
+          />
+        )}
+
+        <div
+          className={`relative overflow-hidden ${
+            isVip
+              ? "rounded-[32px] border border-amber-300/60 bg-[radial-gradient(circle_at_top,rgba(251,191,36,0.22),rgba(20,9,18,0.97)_48%,#07050c_100%)] p-5 sm:p-7"
+              : isFree
+                ? "rounded-[20px] p-4 sm:p-6"
+                : isBasic
+                  ? "rounded-[22px] border border-amber-200/20 p-5 sm:p-6"
+                  : "rounded-[24px] border border-amber-200/35 p-5 sm:p-7"
+          }`}
+        >
+          {(isPremium || isVip) && (
+            <div
+              aria-hidden
+              className="animate-gold-sheen pointer-events-none absolute inset-y-0 -left-1/3 z-0 w-1/3 bg-gradient-to-r from-transparent via-amber-200/15 to-transparent"
+            />
+          )}
+          {isVip && (
+            <>
+              <ModalCornerSvg className="pointer-events-none absolute left-3 top-3 h-7 w-7" />
+              <ModalCornerSvg className="pointer-events-none absolute right-14 top-3 h-7 w-7 rotate-90" />
+              <ModalCornerSvg className="pointer-events-none absolute bottom-3 right-3 h-7 w-7 rotate-180" />
+              <ModalCornerSvg className="pointer-events-none absolute bottom-3 left-3 h-7 w-7 -rotate-90" />
+            </>
+          )}
+
           <button
             type="button"
             onClick={onClose}
             aria-label="Return to 3D scene"
-            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg text-white hover:bg-white/20"
+            className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg text-white hover:bg-white/20"
           >
             ×
           </button>
 
-          {/* 1. Royal Greeting Card Scroll */}
-          <section className="text-center">
-            <div className="mx-auto mb-2.5 h-1.5 w-24 rounded-full bg-gradient-to-r from-amber-700 via-amber-200 to-amber-700" />
-            <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-amber-300">
+          {/* 1. Tiered Greeting Card Scroll */}
+          <section className="relative z-10 text-center">
+            {isVip ? (
+              <div className="mb-2.5 flex flex-col items-center gap-1.5">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-200 bg-gradient-to-br from-amber-100 via-yellow-300 to-amber-600 text-xl shadow-[0_0_24px_rgba(251,191,36,0.65)]">
+                  👑
+                </span>
+                <span className="rounded-full border border-amber-300/60 bg-amber-400/15 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.26em] text-amber-200">
+                  {content.customBrandName?.trim() || "ROYAL VIP COLLECTOR'S EDITION"}
+                </span>
+              </div>
+            ) : isPremium ? (
+              <div className="mb-2.5 flex flex-col items-center gap-1.5">
+                <div className="h-1.5 w-24 rounded-full bg-gradient-to-r from-amber-700 via-amber-200 to-amber-700" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-amber-300/90">
+                  ★ Premium Edition
+                </span>
+              </div>
+            ) : (
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-white/50">
+                {isFree ? "SantaLive Free Preview" : "SantaLive Classic Card"}
+              </p>
+            )}
+
+            <p className={`text-[10px] font-semibold uppercase tracking-[0.3em] ${isFree ? "text-white/65" : "text-amber-300"}`}>
               ✦ Unwrapped For {content.recipientName} ✦
             </p>
-            <h2 className="mt-1.5 font-serif text-3xl font-bold text-white drop-shadow-[0_2px_14px_rgba(251,191,36,0.28)]">
+            <h2
+              className={`mt-1.5 font-serif text-3xl font-bold text-white ${
+                isFree ? "" : "drop-shadow-[0_2px_14px_rgba(251,191,36,0.3)]"
+              }`}
+            >
               {content.title}
             </h2>
 
             <div
-              className="mt-4 rounded-2xl border border-amber-300/25 bg-black/35 px-4 py-4 font-serif text-lg leading-relaxed text-amber-50/95 [&_b]:text-amber-200 [&_i]:text-rose-200 [&_mark]:rounded [&_mark]:bg-amber-300/25 [&_mark]:px-1.5"
+              className={`mt-4 rounded-2xl px-4 py-4 font-serif text-lg leading-relaxed [&_b]:text-amber-200 [&_i]:text-rose-200 [&_mark]:rounded [&_mark]:bg-amber-300/25 [&_mark]:px-1.5 ${
+                isFree
+                  ? "border border-white/10 bg-white/[0.04] text-white/90"
+                  : isVip
+                    ? "border border-amber-300/50 bg-gradient-to-b from-[#2b0f1c]/80 to-[#0e0914]/90 text-amber-50 shadow-inner"
+                    : "border border-amber-300/25 bg-black/35 text-amber-50/95"
+              }`}
               dangerouslySetInnerHTML={{ __html: content.messageHtml }}
             />
 
-            {content.voiceCaptions && (
+            {content.voiceCaptions && !isFree && !isBasic && (
               <p className="mt-2.5 text-xs italic text-white/65">
                 Santa&apos;s Voice: &ldquo;{content.voiceCaptions}&rdquo;
               </p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
-              <span className="font-serif text-base italic text-amber-200">— With love, {content.senderName}</span>
-              <button
-                type="button"
-                onClick={onReplayVoice}
-                className="rounded-full border border-amber-300/45 bg-amber-300/15 px-3.5 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-300/25"
-              >
-                🔊 Replay Santa&apos;s Voice
-              </button>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
+              <span className={`font-serif text-base italic ${isFree ? "text-white/75" : "text-amber-200"}`}>
+                — With love, {content.senderName}
+              </span>
+              {(isPremium || isVip) && (
+                <button
+                  type="button"
+                  onClick={onReplayVoice}
+                  className="rounded-full border border-amber-300/45 bg-amber-300/15 px-3.5 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-300/25"
+                >
+                  🔊 Replay Santa&apos;s Voice
+                </button>
+              )}
+              {isVip && onLaunchFireworks && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLaunchFireworks();
+                    setFinaleLaunched(true);
+                    setTimeout(() => setFinaleLaunched(false), 1800);
+                  }}
+                  className="rounded-full bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.45)] hover:brightness-105"
+                >
+                  {finaleLaunched ? "🎆 Sky Finale Bursting! ✦" : "🎆 Launch 10-Shell Royal Grand Finale"}
+                </button>
+              )}
             </div>
+            {isFree && (
+              <div className="mt-3">
+                <Link
+                  href="/create?plan=premium"
+                  className="inline-block rounded-full border border-amber-300/35 bg-amber-300/10 px-3.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-300/20"
+                >
+                  Unlock Sky Arrival, Gold Foil &amp; Voice →
+                </Link>
+              </div>
+            )}
           </section>
 
           {/* 2. Unwrapped Gift Box Surprise */}
@@ -273,9 +392,22 @@ export default function UnifiedCardMasterpieceModal({
 
           {/* 3. Event Details, Map & Scannable QR Pass */}
           {hasEventInfo && (
-            <section className="mt-5 flex flex-col gap-4 rounded-2xl border border-white/15 bg-white/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <section
+              className={`mt-5 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between ${
+                isVip
+                  ? "border border-amber-300/50 bg-gradient-to-br from-amber-300/10 via-white/[0.04] to-black/50"
+                  : "border border-white/15 bg-white/[0.04]"
+              }`}
+            >
               <div className="space-y-1.5 text-xs text-white/85">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-amber-300">Event Invitation Pass</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-amber-300">Event Invitation Pass</p>
+                  {isVip && (
+                    <span className="rounded bg-amber-300/20 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                      VIP · #{slug.slice(0, 6).toUpperCase()}
+                    </span>
+                  )}
+                </div>
                 {content.eventDateTime && (
                   <p>
                     <strong className="text-amber-200">When:</strong> {content.eventDateTime.replace("T", " · ")}

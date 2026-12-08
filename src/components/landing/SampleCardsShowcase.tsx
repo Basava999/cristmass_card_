@@ -18,19 +18,41 @@ export default function SampleCardsShowcase({ cards }: { cards: CardRecord[] }) 
       <div className="mt-10 grid gap-5 md:grid-cols-3">
         {cards.slice(0, 3).map((c) => {
           const theme = SCENE_THEMES[c.theme];
+          const isVip = c.plan === "business";
+          const isPremium = c.plan === "premium";
+          const tierPill =
+            isVip
+              ? "👑 Royal VIP ₹499"
+              : isPremium
+                ? "★ Premium ₹149"
+                : c.plan === "basic"
+                  ? "Basic ₹49"
+                  : "Free Preview";
           return (
             <Link
               key={c.id}
               href={`/c/${c.slug}`}
-              className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-amber-200/20 bg-gradient-to-br ${theme.previewGradient} p-6 transition duration-300 hover:-translate-y-1 hover:border-amber-200/50 hover:shadow-[0_20px_60px_rgba(0,0,0,0.65)]`}
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br ${theme.previewGradient} p-6 transition duration-300 hover:-translate-y-1 ${
+                isVip
+                  ? "border-2 border-amber-300/75 shadow-[0_18px_60px_rgba(251,191,36,0.22)] hover:border-amber-200"
+                  : "border border-amber-200/20 hover:border-amber-200/50 hover:shadow-[0_20px_60px_rgba(0,0,0,0.65)]"
+              }`}
             >
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full border border-white/15 bg-black/35 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full border border-white/15 bg-black/40 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200">
                     {theme.name}
                   </span>
-                  <span className="text-[11px] text-white/60">
-                    {c.content.surpriseMode !== "none" ? `${c.content.surpriseMode.toUpperCase()} Reveal` : "3D Card"}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      isVip
+                        ? "bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-400 text-slate-950 shadow"
+                        : isPremium
+                          ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
+                          : "bg-white/10 text-white/75"
+                    }`}
+                  >
+                    {tierPill}
                   </span>
                 </div>
                 <h3 className="mt-5 font-serif text-2xl font-semibold text-white group-hover:text-amber-100">

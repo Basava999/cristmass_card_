@@ -607,8 +607,41 @@ export default function CreatorStudio({
           <div className="space-y-4">
             <h2 className="font-serif text-xl font-bold text-white">4. Preview First, Then Download Card</h2>
             <p className="text-xs leading-relaxed text-white/75">
-              Watch your exact Royal Wax-Seal Envelope, GLSL Aurora, Star-Written Title, Fireworks &amp; Santa Voice in full-screen before downloading your Clickable WhatsApp PDF + Live 3D HTML file.
+              Compare every tier live! Watch the 3D Envelope, Sleigh Sky Arrival, VFX &amp; Revealed Card before downloading your Clickable WhatsApp PDF + Live 3D HTML file.
             </p>
+            <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-white/15 bg-black/45 p-1.5">
+              {(["free", "basic", "premium", "business"] as const).map((pid) => {
+                const active = previewPlan === pid;
+                const label =
+                  pid === "free"
+                    ? "Free"
+                    : pid === "basic"
+                      ? `₹${plans.basic?.priceInr ?? 49}`
+                      : pid === "premium"
+                        ? `★ ₹${plans.premium?.priceInr ?? 149}`
+                        : `👑 ₹${plans.business?.priceInr ?? 499}`;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => {
+                      setPreviewPlan(pid);
+                      setGiftOpened(false);
+                      setBurstNonce((n) => n + 1);
+                    }}
+                    className={`rounded-xl py-2 text-[11px] font-bold transition ${
+                      active
+                        ? pid === "business"
+                          ? "bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 text-slate-950 shadow"
+                          : "bg-amber-300 text-slate-950 shadow"
+                        : "text-white/75 hover:bg-white/10"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4 space-y-3">
               <button
                 type="button"
@@ -715,6 +748,49 @@ export default function CreatorStudio({
                 >
                   ↺ Replay Sky Arrival
                 </button>
+              )}
+            </div>
+
+            {/* Live Tier Visual Spec Strip */}
+            <div className="pointer-events-auto flex w-full items-center justify-between gap-2 rounded-2xl border border-white/15 bg-black/70 px-3 py-1.5 text-[11px] text-white/85 backdrop-blur-xl">
+              <span className="truncate">
+                {previewPlan === "free"
+                  ? "Static 3D-Lite · Plain Envelope · Watermark — compare higher tiers:"
+                  : previewPlan === "basic"
+                    ? "✧ 2-Reindeer Sky Sleigh · Clearcoat Gift · 2 Fireworks · Zero Watermark"
+                    : previewPlan === "premium"
+                      ? "✦ 4-Reindeer + Rudolph · Aurora · 2 Shooting Stars · 5 Fireworks · Gold Foil"
+                      : "👑 6-Deer Royal Guard · 24K Moon Portal · Starlight Carpet · Twin Sparklers · 10-Shell Finale"}
+              </span>
+              {previewPlan === "free" && (
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewPlan("premium");
+                      setGiftOpened(false);
+                      setArrivalIntro(true);
+                      setStageKey((k) => k + 1);
+                      setBurstNonce((n) => n + 1);
+                    }}
+                    className="rounded-full bg-amber-300 px-2.5 py-0.5 text-[10px] font-bold text-slate-950"
+                  >
+                    Try ★ ₹{plans.premium?.priceInr ?? 149}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewPlan("business");
+                      setGiftOpened(false);
+                      setArrivalIntro(true);
+                      setStageKey((k) => k + 1);
+                      setBurstNonce((n) => n + 1);
+                    }}
+                    className="rounded-full bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-400 px-2.5 py-0.5 text-[10px] font-bold text-slate-950"
+                  >
+                    Try 👑 ₹{plans.business?.priceInr ?? 499}
+                  </button>
+                </div>
               )}
             </div>
           </div>

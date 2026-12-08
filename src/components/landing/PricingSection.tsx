@@ -20,29 +20,39 @@ export default function PricingSection({ plans }: { plans: Record<PlanId, PlanCo
       <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {ORDER.map((pid) => {
           const p = plans[pid];
-          const highlight = pid === "premium";
+          const isPremium = pid === "premium";
+          const isVip = pid === "business";
+          const isBasic = pid === "basic";
           return (
             <div
               key={pid}
-              className={`relative flex flex-col justify-between rounded-3xl border p-6 ${
-                highlight
-                  ? "border-amber-300/60 bg-gradient-to-b from-amber-300/15 via-[#131024] to-[#090811] shadow-[0_0_50px_rgba(251,191,36,0.16)]"
-                  : "border-white/12 bg-white/[0.03]"
+              className={`relative flex flex-col justify-between rounded-3xl border p-6 transition ${
+                isVip
+                  ? "border-2 border-amber-300/80 bg-[radial-gradient(circle_at_top,rgba(251,191,36,0.22),rgba(34,11,20,0.92)_48%,rgba(8,6,14,0.98)_100%)] shadow-[0_0_64px_rgba(251,191,36,0.28)]"
+                  : isPremium
+                    ? "border-amber-300/60 bg-gradient-to-b from-amber-300/15 via-[#131024] to-[#090811] shadow-[0_0_50px_rgba(251,191,36,0.16)]"
+                    : isBasic
+                      ? "border-slate-300/30 bg-gradient-to-b from-slate-800/35 to-[#090b14]"
+                      : "border-white/10 bg-white/[0.02]"
               }`}
             >
               <div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-white">{p.name}</span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                      highlight ? "bg-amber-300 text-slate-950" : "bg-white/10 text-amber-100"
+                      isVip
+                        ? "bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-400 text-slate-950 shadow"
+                        : isPremium
+                          ? "bg-amber-300 text-slate-950"
+                          : "bg-white/10 text-amber-100"
                     }`}
                   >
                     {p.badge}
                   </span>
                 </div>
                 <div className="mt-4 flex items-baseline gap-1">
-                  <span className="font-serif text-4xl font-bold text-white">
+                  <span className={`font-serif text-4xl font-bold ${isVip ? "text-amber-200" : "text-white"}`}>
                     {p.priceInr === 0 ? "Free" : `₹${p.priceInr}`}
                   </span>
                   <span className="text-xs text-white/55">/ {p.durationDays} days</span>
@@ -50,8 +60,8 @@ export default function PricingSection({ plans }: { plans: Record<PlanId, PlanCo
                 <ul className="mt-5 space-y-2.5 text-xs text-white/80">
                   {p.features.map((f, i) => (
                     <li key={i} className="flex items-start gap-2">
-                      <span className="mt-0.5 text-amber-300" aria-hidden>
-                        ✦
+                      <span className={`mt-0.5 ${isVip ? "text-yellow-300" : "text-amber-300"}`} aria-hidden>
+                        {isVip ? "👑" : "✦"}
                       </span>
                       <span>{f}</span>
                     </li>
@@ -61,13 +71,15 @@ export default function PricingSection({ plans }: { plans: Record<PlanId, PlanCo
 
               <Link
                 href={`/create?plan=${pid}`}
-                className={`mt-6 block rounded-full py-2.5 text-center text-xs font-semibold transition ${
-                  highlight
-                    ? "bg-amber-300 text-slate-950 hover:bg-amber-200"
-                    : "border border-white/20 text-white hover:bg-white/10"
+                className={`mt-6 block rounded-full py-2.5 text-center text-xs font-bold transition ${
+                  isVip
+                    ? "bg-gradient-to-r from-yellow-100 via-amber-300 to-yellow-400 text-slate-950 shadow-[0_0_28px_rgba(251,191,36,0.4)] hover:brightness-105"
+                    : isPremium
+                      ? "bg-amber-300 text-slate-950 hover:bg-amber-200"
+                      : "border border-white/20 text-white hover:bg-white/10"
                 }`}
               >
-                {p.priceInr === 0 ? "Preview Free" : `Create with ${p.name}`}
+                {p.priceInr === 0 ? "Preview Free" : isVip ? "Create Royal VIP 👑" : `Create with ${p.name}`}
               </Link>
             </div>
           );
